@@ -1,4 +1,4 @@
-package com.example.slotremind.ui.theme
+package com.slotremind.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

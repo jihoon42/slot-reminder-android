@@ -1,4 +1,4 @@
-package com.example.slotremind
+package com.slotremind.app
 
 import org.junit.Test
 

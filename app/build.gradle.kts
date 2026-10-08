@@ -4,13 +4,13 @@ plugins {
 }
 
 android {
-    namespace = "com.example.slotremind"
+    namespace = "com.slotremind.app"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.slotremind"
+        applicationId = "com.slotremind.app"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
