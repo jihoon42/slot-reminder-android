@@ -1,0 +1,34 @@
+# Pull requests only (docs/app-android.md §10): lint → unit tests → Debug build → design rules. A PR that only
+# changes documentation is skipped. The emulator smoke test runs locally before a PR (§12-6).
+name: CI
+
+on:
+  pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Gradle caches; the daemon JVM (gradle/gradle-daemon-jvm.properties) is provisioned by Gradle itself.
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Lint, unit tests, Debug build
+        run: ./gradlew lint test assembleDebug
+
+      - name: Design rules
+        run: scripts/check-design.sh
