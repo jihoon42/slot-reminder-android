@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">SlotRemind</string>
+
+    <!-- Tab titles. Shared with iOS; step 2 replaces these with the generated strings_shared.xml (docs/app-android.md §8). -->
+    <string name="week">Week</string>
+    <string name="upcoming">Upcoming</string>
+    <string name="timetable">Timetable</string>
+    <string name="settings">Settings</string>
 </resources>
