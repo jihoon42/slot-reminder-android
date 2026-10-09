@@ -19,3 +19,28 @@ data class Agenda(
     /** Sorted by the server: start time, then kind (class, event, evaluation, slot window), then id. */
     val items: List<AgendaItem>,
 )
+
+/** `getSyncStatus` / `requestSync`: where the 42 mirror sync stands for this user (architecture.md §5.2). */
+@Serializable
+data class SyncStatus(
+    @SerialName("last_success_at")
+    val lastSuccessAt: ApiInstant? = null,
+    @SerialName("next_sync_at")
+    val nextSyncAt: ApiInstant,
+    @SerialName("consecutive_failures")
+    val consecutiveFailures: Int,
+    @SerialName("paused_reason")
+    val pausedReason: PausedReason? = null,
+    /**
+     * True when a `requestSync` call moved the sync forward; false when one ran within the last 60 seconds, and
+     * always false from `getSyncStatus`.
+     */
+    val requested: Boolean,
+) {
+    @Serializable
+    enum class PausedReason {
+        /** The 42 refresh token was rejected; the sync stays paused until the user logs in again. */
+        @SerialName("token_invalid")
+        TOKEN_INVALID,
+    }
+}
