@@ -1,15 +1,21 @@
-*.iml
+# Gradle / build
 .gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
 /build
+/app/build
 /captures
 .externalNativeBuild
 .cxx
+
+# Local machine
 local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Secrets — never committed (CLAUDE.md)
+google-services.json
+*.jks
+*.keystore
+
+# Kotlin compiler session data
+.kotlin/
