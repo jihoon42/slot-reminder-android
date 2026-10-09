@@ -2,7 +2,7 @@ package com.slotremind.app.model
 
 import com.slotremind.app.Fixtures
 import com.slotremind.app.api.ApiJson
-import java.time.Instant
+import com.slotremind.app.support.instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -11,16 +11,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * iOS `AgendaModelTests` for `agenda.json` (docs/app-android.md §10): the synthetic fixture has every item kind,
- * an invisible corrector, an evaluation without a project and both ways the server can leave a nullable field
- * out (key absent, as Go's `omitempty` writes it, and an explicit `null`). `agenda-empty` and the sync status
- * cases arrive with `SyncStatus` in step 2.
+ * iOS `AgendaModelTests` (docs/app-android.md §10): the synthetic fixture has every item kind, an invisible
+ * corrector, an evaluation without a project and both ways the server can leave a nullable field out (key absent,
+ * as Go's `omitempty` writes it, and an explicit `null`); then the empty agenda and the sync status.
  */
 class AgendaModelTest {
-    private fun decodeAgenda(fixture: String = "agenda"): Agenda =
-        ApiJson.decodeFromString(Agenda.serializer(), Fixtures.text(fixture))
-
-    private fun instant(text: String): Instant = Instant.parse(text)
+    private fun decodeAgenda(fixture: String = "agenda"): Agenda = Fixtures.decode(fixture)
 
     @Test
     fun decodesEveryItemKindInTheServersOrder() {
@@ -126,5 +122,29 @@ class AgendaModelTest {
         val agenda = decodeAgenda()
         val roundTrip = ApiJson.decodeFromString(Agenda.serializer(), ApiJson.encodeToString(Agenda.serializer(), agenda))
         assertEquals(agenda, roundTrip)
+    }
+
+    @Test
+    fun anEmptyAgendaWithoutLastSyncAtDecodes() {
+        val agenda = decodeAgenda("agenda-empty")
+        assertTrue(agenda.items.isEmpty())
+        assertNull(agenda.lastSyncAt)
+    }
+
+    @Test
+    fun convertsTheSyncStatus() {
+        data class Case(val fixture: String, val paused: SyncStatus.PausedReason?, val requested: Boolean, val failures: Int)
+        val cases = listOf(
+            Case("sync-requested", null, true, 0),
+            Case("sync-not-requested", null, false, 0),
+            Case("sync-paused", SyncStatus.PausedReason.TOKEN_INVALID, false, 3),
+        )
+        for (case in cases) {
+            val status = Fixtures.decode<SyncStatus>(case.fixture)
+            assertEquals(case.fixture, case.paused, status.pausedReason)
+            assertEquals(case.fixture, case.requested, status.requested)
+            assertEquals(case.fixture, case.failures, status.consecutiveFailures)
+            assertNotNull(case.fixture, status.lastSuccessAt)
+        }
     }
 }
