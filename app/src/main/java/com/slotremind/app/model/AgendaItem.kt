@@ -1,7 +1,9 @@
 package com.slotremind.app.model
 
 import com.slotremind.app.api.ApiInstant
+import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -40,6 +42,16 @@ sealed interface AgendaItem {
 
     /** `#RRGGBB` the user chose for a class or event; null for 42 items and for uncoloured classes and events. */
     val color: String?
+
+    companion object {
+        /**
+         * `items` as they can still be acted on at `now`: every slot window cut to its remaining part
+         * ([SlotWindow.remaining]), and gone once nothing remains; evaluations, weekly events and personal events
+         * are kept whole, past or not — they are history, not something to book.
+         */
+        fun remaining(items: List<AgendaItem>, now: Instant, zone: ZoneId): List<AgendaItem> =
+            items.mapNotNull { item -> if (item is SlotWindow) item.remaining(now, zone) else item }
+    }
 }
 
 /** One concrete occurrence of a weekly timetable cell, already expanded by the server in the user's zone. */
@@ -193,6 +205,25 @@ data class SlotWindow(
         get() = true
     override val color: String?
         get() = null
+
+    /**
+     * What can still be booked at `now` (docs/app-ios.md §4): a chunk that has begun cannot be, as on the intra, so
+     * the window starts at the quarter hour at or after `now` on the wall clock of `zone` (the cut), loses the
+     * chunks before it and the conflicts that end by it, and is null once it ends by the cut. A window in the
+     * future is returned as it is. The result changes only when the cut does, every quarter hour.
+     */
+    fun remaining(now: Instant, zone: ZoneId): SlotWindow? {
+        val cut = TimeRules.quarterHourCeiling(now, zone)
+        if (!endAt.isAfter(cut)) return null
+        if (!beginAt.isBefore(cut)) return this
+        val consumed = (Duration.between(beginAt, cut).seconds / CHUNK_SECONDS).toInt()
+        return SlotWindow(
+            beginAt = cut,
+            endAt = endAt,
+            chunkCount = maxOf(chunkCount - consumed, 1),
+            conflicts = conflicts.filter { it.endsAt.isAfter(cut) },
+        )
+    }
 
     companion object {
         /** 42 opens slots in chunks of 15 minutes. */
