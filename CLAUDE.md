@@ -66,4 +66,4 @@ adb logcat -s SlotRemind                             # 앱 로그(태그 SlotRem
 
 ## 현재 상태 (자세한 건 README.md)
 
-2026-10-09: Android Studio 마법사로 프로젝트 생성(커밋 `2ca9744`, Empty Activity, minSdk 26, Kotlin DSL, 패키지는 아직 `com.example.slotremind`). 설계 문서 v0.1 작성. 다음은 **1단계(골격, `step1-scaffold`)** — `docs/app-android.md` §11-1. iOS는 §11 1~6단계(푸시까지)가 머지돼 동작 명세가 고정돼 있다. 서버는 운영 중이고 FCM 키는 아직 없다(5단계 때).
+2026-10-09: 1단계 골격(`step1-scaffold`, PR #1 머지) — 패키지 `com.slotremind.app`, 카탈로그, 스펙·픽스처 동기화, 클라이언트 스파이크 → (b) 손 모델 + Retrofit, 테마·탭 4개, CI. 2026-10-09: **2단계 축자 번역 완료**(`step2-core`, §11-2) — `strings_shared.xml`(en·ko·fr, `sync-strings.py`), `model/` 전부, `text/`의 `Strings`·`Formatters` 인터페이스, `features/<화면>/` 순수 함수 전부, JVM 테스트 246개(픽스처 40개 계약 테스트 포함; 대응표는 README). UI는 아직 1단계의 빈 탭. 다음은 **3단계 의역(`step3-stores`)** — `docs/app-android.md` §11-3: 스토어·`AuthInterceptor`·Retrofit·`Strings`/`Formatters`의 Android 구현·가짜 서버·로그인 화면. iOS는 §11 1~6단계(푸시까지)가 머지돼 동작 명세가 고정돼 있다. 서버는 운영 중이고 FCM 키는 아직 없다(5단계 때).
