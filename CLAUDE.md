@@ -44,7 +44,7 @@ adb devices                         # 에뮬레이터·S25 연결 확인
 adb install --user 0 -r app/build/outputs/apk/debug/app-debug.apk    # --user 0: 삼성 듀얼 메신저 공간에 사본이 깔리지 않게
 adb shell am start -S -n com.slotremind.app/.MainActivity                                   # 운영 서버(-S: 떠 있는 프로세스를 먼저 죽인다)
 adb shell am start -S -n com.slotremind.app/.MainActivity --ez uiTesting true --ez uiTestSignedIn true   # 가짜 서버로 탭에서 시작(스크린샷용; --es uiTestScenario paused|timezone|offline)
-adb logcat -s SlotRemind                             # 앱 로그(태그 SlotRemind/*)
+adb logcat -s SlotRemind/agenda SlotRemind/session   # 앱 로그(태그는 SlotRemind/<category>; -s는 태그를 정확히 맞춘다)
 ```
 
 - 에뮬레이터 대상은 Pixel 계열 API 36 이상 하나(일반)와 **API 26 하나**(minSdk 확인, 6단계). 360dp 폭 확인은 에뮬레이터의 좁은 기기 정의로.

@@ -26,6 +26,8 @@ import com.slotremind.app.model.User
 import com.slotremind.app.model.signedInUser
 import com.slotremind.app.services.AppConfiguration
 import com.slotremind.app.ui.LocalDependencies
+import com.slotremind.app.ui.SectionFootnote
+import com.slotremind.app.ui.SectionHeader
 import com.slotremind.app.ui.theme.SlotRemindTheme
 import java.time.Instant
 import kotlinx.coroutines.launch
@@ -111,28 +113,6 @@ fun SettingsContent(
             }
         }
     }
-}
-
-/** A section's title, as the inset-grouped list of iOS has it (app-android.md §3.2). */
-@Composable
-fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
-    )
-}
-
-/** One line under a section. */
-@Composable
-fun SectionFootnote(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    )
 }
 
 @Preview(name = "Light")

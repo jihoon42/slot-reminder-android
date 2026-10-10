@@ -2,6 +2,7 @@ package com.slotremind.app
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.slotremind.app.features.settings.SettingsScreen
+import com.slotremind.app.features.week.WeekScreen
 import com.slotremind.app.ui.theme.AppIcons
 import kotlinx.serialization.Serializable
 
@@ -52,8 +54,9 @@ private enum class TabItem(val route: Tab, @param:StringRes val label: Int, val 
 
 /**
  * The four tabs — Week · Upcoming · Timetable · Settings — in a bottom `NavigationBar` with the labels always
- * shown (docs/app-android.md §3.2), each a top-level destination of one `NavHost`. The Settings tab has its step-3
- * sections; the other screens arrive in step 4 and until then each tab shows its name.
+ * shown (docs/app-android.md §3.2), each a top-level destination of one `NavHost`. The Week tab (4a) and the
+ * Settings tab's step-3 sections are in; the other screens arrive with steps 4b–4d and until then each tab shows
+ * its name.
  */
 @Composable
 fun MainTabView() {
@@ -87,9 +90,10 @@ fun MainTabView() {
         NavHost(
             navController = navController,
             startDestination = Tab.Week,
-            modifier = Modifier.padding(innerPadding),
+            // The bar's inset is spent here: a screen's own scaffold does not pad for it again.
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
-            composable<Tab.Week> { TabPlaceholder(R.string.week) }
+            composable<Tab.Week> { WeekScreen() }
             composable<Tab.Upcoming> { TabPlaceholder(R.string.upcoming) }
             composable<Tab.Timetable> { TabPlaceholder(R.string.timetable) }
             composable<Tab.Settings> { SettingsScreen() }

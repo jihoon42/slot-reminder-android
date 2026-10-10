@@ -53,9 +53,14 @@ data class WeekSelection(
  * area gets that much shorter, and a first position at the end of the axis is left with its last hour under the
  * navigation bar. After that the position is the user's.
  */
-class WeekFirstScroll {
-    private var hasAppeared = false
-    private var hasShownLoadedWeek = false
+class WeekFirstScroll(hasAppeared: Boolean = false, hasShownLoadedWeek: Boolean = false) {
+    /** The grid has come on screen once. Read back by the screen to survive a process death (`rememberSaveable`). */
+    var hasAppeared: Boolean = hasAppeared
+        private set
+
+    /** A loaded week has been shown since the grid appeared. */
+    var hasShownLoadedWeek: Boolean = hasShownLoadedWeek
+        private set
 
     /** The grid came on screen. True when it should scroll to its first position: the first time only, not on every return to its tab. */
     fun appeared(isLoaded: Boolean): Boolean {
