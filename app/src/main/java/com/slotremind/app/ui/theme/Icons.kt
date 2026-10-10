@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.PauseCircle
+import androidx.compose.material.icons.outlined.PriorityHigh
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
@@ -64,6 +65,9 @@ object AppIcons {
 
     /** The conflict badge; a conflict notification. */
     val conflict: ImageVector = Icons.Outlined.Warning
+
+    /** The exclamation mark inside the grid's conflict badge (design.md §5.3). */
+    val conflictMark: ImageVector = Icons.Outlined.PriorityHigh
 
     /** The paused-sync banner; an expired 42 login notification. */
     val paused: ImageVector = Icons.Outlined.PauseCircle

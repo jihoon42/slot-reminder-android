@@ -1,11 +1,13 @@
 package com.slotremind.app.model
 
 import com.slotremind.app.api.ApiInstant
+import com.slotremind.app.api.ApiJson
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 
 /**
  * One entry of the merged agenda (docs/app-ios.md §6), as the spec's `AgendaItem` with `type` telling the four
@@ -51,6 +53,18 @@ sealed interface AgendaItem {
          */
         fun remaining(items: List<AgendaItem>, now: Instant, zone: ZoneId): List<AgendaItem> =
             items.mapNotNull { item -> if (item is SlotWindow) item.remaining(now, zone) else item }
+
+        /** The item as its wire JSON: what a screen keeps across a process death (`rememberSaveable`). */
+        fun toJson(item: AgendaItem): String = ApiJson.encodeToString(serializer(), item)
+
+        /** [toJson] read back; null for text that is not an item. */
+        fun fromJson(text: String): AgendaItem? = try {
+            ApiJson.decodeFromString(serializer(), text)
+        } catch (_: SerializationException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 }
 

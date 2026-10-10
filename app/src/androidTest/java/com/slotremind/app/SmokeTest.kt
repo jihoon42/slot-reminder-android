@@ -1,7 +1,12 @@
 package com.slotremind.app
 
 import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -9,10 +14,16 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import com.slotremind.app.services.UiTestOptions
 import org.junit.After
 import org.junit.Before
@@ -22,8 +33,10 @@ import org.junit.runner.RunWith
 
 /**
  * The one UI test (docs/app-android.md §10, iOS `SmokeTests`): under the `uiTesting` extras the app talks to the
- * fake server, so the reviewer login succeeds with any code — login screen → reviewer login → the four tabs →
- * Settings shows who is logged in → log out → the login screen. Grows with the steps.
+ * fake server, so the reviewer login succeeds with any code — login screen → reviewer login → the four tabs → the
+ * Week grid shows the fake server's evaluation block (TalkBack label included), the block opens its detail sheet
+ * and back closes it, next week's slot window opens the same sheet, the arrows, a swipe and "Today" move the week
+ * → Settings shows who is logged in → log out → the login screen. Grows with the steps.
  */
 @RunWith(AndroidJUnit4::class)
 class SmokeTest {
@@ -56,6 +69,48 @@ class SmokeTest {
             compose.onNode(tab(label)).assertIsDisplayed()
         }
 
+        // The Week tab is the first one. The fake server hangs its week on the hour the grid opens at, so the
+        // Monday evaluation is in this week whatever the time of day; the grid opens an hour before now, so the
+        // block may have to be scrolled to.
+        val evaluation = hasTestTagStarting("week.block.") and hasContentDescription("Philosophers", substring = true)
+        compose.waitUntil(10_000) { compose.onAllNodes(evaluation).fetchSemanticsNodes().isNotEmpty() }
+        val label = compose.onNode(evaluation).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
+        assertTrue(label, label.startsWith("Evaluation, Philosophers, Evaluator, Monday"))
+        assertTrue(label, label.endsWith("conflict"))
+        compose.onNode(evaluation).performScrollTo().performClick()
+
+        // A block opens its detail sheet: the summary on top; back closes it (no button, app-android.md §3.2).
+        val summary = hasTestTag("detail.summary")
+        compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isNotEmpty() }
+        for (part in listOf("Philosophers", "Evaluator", "1 conflict")) {
+            compose.onNode(summary).assert(hasText(part, substring = true))
+        }
+        Espresso.pressBack()
+        compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isEmpty() }
+
+        // The title is the week's range: the arrows change it, Today brings it back. Next week also holds the slot
+        // window to open: an open window loses the part that has begun (docs/app-ios.md §4), so by the end of a
+        // week this week's are gone, while next week's are whole whatever the time.
+        val thisWeek = title()
+        compose.onNodeWithTag("week.next").performClick()
+        compose.waitUntil(5_000) { title() != thisWeek }
+        val slotWindow = hasTestTagStarting("week.block.") and hasContentDescription("Open slot", substring = true)
+        compose.waitUntil(10_000) { compose.onAllNodes(slotWindow).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(slotWindow)[0].performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(summary).assert(hasText("Open slot", substring = true))
+        Espresso.pressBack()
+        compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("week.today").performClick()
+        compose.waitUntil(5_000) { title() == thisWeek }
+
+        // A swipe over the grid moves the week too, and Today comes back.
+        compose.onNodeWithTag("week.grid").performTouchInput { swipeLeft() }
+        compose.waitUntil(5_000) { title() != thisWeek }
+        assertNotEquals(thisWeek, title())
+        compose.onNodeWithTag("week.today").performClick()
+        compose.waitUntil(5_000) { title() == thisWeek }
+
         compose.onNode(tab("Settings")).performClick()
         compose.onNodeWithTag("settings.login").assertIsDisplayed()
         compose.onNodeWithText("demo").assertIsDisplayed()
@@ -67,4 +122,12 @@ class SmokeTest {
 
     /** A tab of the bottom bar: the selectable item with that label (a screen may show the same word as its title). */
     private fun tab(label: String) = hasText(label) and isSelectable()
+
+    /** The Week tab's title: the range of the week on screen. */
+    private fun title(): String =
+        compose.onNodeWithTag("week.title").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+
+    private fun hasTestTagStarting(prefix: String) = SemanticsMatcher("testTag starts with $prefix") { node ->
+        node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+    }
 }
