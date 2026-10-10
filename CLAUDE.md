@@ -40,9 +40,9 @@ scripts/sync-fixtures.sh            # ../ios/SlotRemindTests/Fixtures → app/sr
 scripts/sync-strings.py             # ../ios/.../Localizable.xcstrings → res/values*/strings_shared.xml
 emulator -list-avds; emulator -avd <이름> &        # AVD 띄우기 (만드는 법은 README)
 adb devices                         # 에뮬레이터·S25 연결 확인
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.slotremind.app/.MainActivity                                   # 운영 서버
-adb shell am start -n com.slotremind.app/.MainActivity --ez uiTesting true --ez uiTestSignedIn true   # 가짜 서버로 탭에서 시작(스크린샷용; --es uiTestScenario paused|timezone|offline)
+adb install --user 0 -r app/build/outputs/apk/debug/app-debug.apk    # --user 0: 삼성 듀얼 메신저 공간에 사본이 깔리지 않게
+adb shell am start -S -n com.slotremind.app/.MainActivity                                   # 운영 서버(-S: 떠 있는 프로세스를 먼저 죽인다)
+adb shell am start -S -n com.slotremind.app/.MainActivity --ez uiTesting true --ez uiTestSignedIn true   # 가짜 서버로 탭에서 시작(스크린샷용; --es uiTestScenario paused|timezone|offline)
 adb logcat -s SlotRemind                             # 앱 로그(태그 SlotRemind/*)
 ```
 
@@ -66,4 +66,4 @@ adb logcat -s SlotRemind                             # 앱 로그(태그 SlotRem
 
 ## 현재 상태 (자세한 건 README.md)
 
-2026-10-09: 1단계 골격(`step1-scaffold`, PR #1 머지) — 패키지 `com.slotremind.app`, 카탈로그, 스펙·픽스처 동기화, 클라이언트 스파이크 → (b) 손 모델 + Retrofit, 테마·탭 4개, CI. 2026-10-09: **2단계 축자 번역 완료**(`step2-core`, §11-2) — `strings_shared.xml`(en·ko·fr, `sync-strings.py`), `model/` 전부, `text/`의 `Strings`·`Formatters` 인터페이스, `features/<화면>/` 순수 함수 전부, JVM 테스트 246개(픽스처 40개 계약 테스트 포함; 대응표는 README). UI는 아직 1단계의 빈 탭. 다음은 **3단계 의역(`step3-stores`)** — `docs/app-android.md` §11-3: 스토어·`AuthInterceptor`·Retrofit·`Strings`/`Formatters`의 Android 구현·가짜 서버·로그인 화면. iOS는 §11 1~6단계(푸시까지)가 머지돼 동작 명세가 고정돼 있다. 서버는 운영 중이고 FCM 키는 아직 없다(5단계 때).
+2026-10-09: 1단계 골격(`step1-scaffold`, PR #1 머지) — 패키지 `com.slotremind.app`, 카탈로그, 스펙·픽스처 동기화, 클라이언트 스파이크 → (b) 손 모델 + Retrofit, 테마·탭 4개, CI. 2026-10-09: **2단계 축자 번역 완료**(`step2-core`, §11-2) — `strings_shared.xml`(en·ko·fr, `sync-strings.py`), `model/` 전부, `text/`의 `Strings`·`Formatters` 인터페이스, `features/<화면>/` 순수 함수 전부, JVM 테스트 246개(픽스처 40개 계약 테스트 포함; 대응표는 README). 2026-10-10: **3단계 의역 완료**(`step3-stores`, §11-3) — `api/`(Retrofit·`AuthInterceptor`·`ApiResult`), `services/` 스토어 전부 + `SyncCoordinator` + `AppDependencies`(Application 소유, `LocalDependencies`), `MainActivity`의 Custom Tabs 왕복(`SessionVault`의 왕복 표식으로 프로세스 종료를 넘긴다), `AndroidStrings`/`AndroidFormatters`, Debug 가짜 서버(`src/debug`, OkHttp 인터셉터), 로그인 화면과 설정의 계정·정보 절, 스모크·`FormattersIcuTest`는 에뮬레이터에서 통과. S25 운영 서버 확인은 사용자 몫(README "실제 로그인 확인"). 다음은 **4단계 번안(`step4a-week`)** — §11-4. iOS는 §11 1~6단계(푸시까지)가 머지돼 동작 명세가 고정돼 있다. 서버는 운영 중이고 FCM 키는 아직 없다(5단계 때).

@@ -39,10 +39,12 @@
 | `./gradlew lint test assembleDebug && scripts/check-design.sh` | PR 전 로컬 초록 기준(CI와 같은 네 가지) |
 | `./gradlew lint` / `scripts/check-design.sh` | Android Lint(경고도 실패; "새 버전 있음" 검사는 끔) / 디자인 금지 패턴(색 리터럴·`fontSize =`·그림자·그라데이션, `design.md` §8.2) |
 | `./gradlew connectedAndroidTest` | 스모크(에뮬레이터·기기 필요) |
-| `adb install -r app/build/outputs/apk/debug/app-debug.apk` | 설치(에뮬레이터·S25 공통) |
+| `adb install --user 0 -r app/build/outputs/apk/debug/app-debug.apk` | 설치(에뮬레이터·S25 공통). `--user 0`: 삼성 듀얼 메신저 같은 보조 사용자 공간에 사본이 깔리지 않게 |
+| `adb shell am start -S -n com.slotremind.app/.MainActivity --ez uiTesting true` | 가짜 서버로 켜기(`-S`가 떠 있는 프로세스를 먼저 죽인다 — 의존성은 첫 실행 인텐트로 한 번만 만들어진다). `--ez uiTestSignedIn true`는 일반 학생 세션으로 탭에서 시작, `--es uiTestScenario paused|timezone|offline`은 그 계정의 서버 상태 |
+| `adb logcat -s SlotRemind` | 앱 로그(태그 `SlotRemind/<category>`: session·agenda·uitest; 토큰은 끝 4자만) |
 | `scripts/sync-spec.sh` / `scripts/sync-fixtures.sh` / `scripts/sync-strings.py` | 서버 스펙(`api/openapi.yaml` + `openapi.commit`) / iOS 픽스처(`app/src/test/resources/fixtures/`, `ios.commit`) / iOS 문자열 카탈로그 → `res/values{,-ko,-fr}/strings_shared.xml`(생성물, 손으로 고치지 않는다; 규칙은 `docs/app-android.md` §8) |
 | `python3 scripts/test-summary.py` | 마지막 `./gradlew test`의 실패를 한 줄씩(`app/build/test-results/`에서; HTML 보고서를 열지 않아도 된다) |
-| `adb shell am start -n com.slotremind.app/.MainActivity` | 설치된 앱 실행(운영 서버) |
+| `adb shell am start -S -n com.slotremind.app/.MainActivity` | 설치된 앱 실행(운영 서버) |
 
 ## 서버 주소
 
@@ -50,11 +52,15 @@
 
 ## 실제 로그인 확인
 
-단계가 진행되면서 채운다(iOS README의 같은 절과 번호를 맞춘다).
+단계가 진행되면서 채운다(iOS README의 같은 절과 번호를 맞춘다). 실기기(Galaxy S25)에서, 운영 서버로.
+
+1. **3단계 — 세션·로그인**(2026-10-10, 로컬 완료; S25 확인은 사용자 몫): `./gradlew :app:assembleDebug` → `adb install --user 0 -r app/build/outputs/apk/debug/app-debug.apk` → 앱 실행 → "42로 로그인" → Custom Tab에서 42 로그인·동의 → 앱으로 돌아오면 탭 4개, **설정 탭의 계정 절에 내 로그인·캠퍼스** → 로그아웃 → 로그인 화면 → 다시 "42로 로그인"(재로그인; 42가 세션을 기억하면 동의 화면 없이 바로 돌아온다) → **앱을 죽이고(최근 앱에서 밀어내기) 다시 켜도 로그인 유지** → 개발자 옵션 **"활동 유지 안 함"**을 켜고 홈으로 갔다가 돌아와도 유지(프로세스 종료 뒤 복원: `SecretStore`의 토큰 + DataStore의 프로필로 즉시 signedIn, 그 뒤 `getMe`). 로그를 보려면 `adb logcat -s SlotRemind`(세션 이벤트와 아젠다 로드가 찍힌다; 토큰은 끝 4자만). 설정의 정보 절에 버전 "1.0 (1)"과 서버 `https://api.slotremind.com/v1`가 보인다.
+   - 로그인 도중 Custom Tab을 닫으면 로그인 화면으로 그냥 돌아온다(문구 없음). 42 동의 화면에서 거부하면 "로그인이 취소됐어요" 계열 문구.
+   - 로그인 도중 "활동 유지 안 함"으로 프로세스가 죽어도 콜백은 받는다(`SecretStore`의 왕복 표식, `docs/app-android.md` §5.1).
 
 ## 테스트 대응표 — iOS `SlotRemindTests` ↔ `app/src/test`
 
-2단계(`docs/app-android.md` §11-2)에서 순수 함수·모델 테스트를 1:1로 옮겼다. 표 테스트는 케이스 목록 + 루프, 실패 메시지에 케이스 이름. 스토어·캐시·세션·`Router`·`Sample*`·`Fake*`·`KeychainStore`·`AppConfiguration`·`PushCoordinator`·`PushRegistrar`·`UITestPush` 테스트는 3단계 이후.
+2단계(`docs/app-android.md` §11-2)에서 순수 함수·모델 테스트를, 3단계(§11-3)에서 스토어·캐시·세션·`Router`·`Sample*`·`Fake*`·`KeychainStore`·`AppConfiguration` 테스트를 옮겼다. 표 테스트는 케이스 목록 + 루프, 실패 메시지에 케이스 이름. 스토어 테스트의 가짜 서버는 `support/ScriptedServer`(iOS `FakeTransport`+`GatedTransport`), 시계는 고정, 코루틴은 `runTest`의 `backgroundScope`. `PushCoordinator`·`PushRegistrar`·`UITestPush`(기기 등록 부분)는 5단계.
 
 | iOS | Kotlin(`com.slotremind.app.…`) | 비고 |
 |---|---|---|
@@ -87,17 +93,41 @@
 | `WeekStatusTests` | `features/week/WeekStatusTest` | `isKept`는 집합 |
 | `WeekTextTests` | `features/week/WeekTextTest` | 축 라벨은 `HourCycle.of(Locale)`로 같은 표 |
 | — | `model/FixtureContractTest` | 픽스처 40개 전부 디코드·재인코딩 왕복, 입력 타입의 null 생략·`all_day` 명시(표는 `Fixtures.kt`) |
+| `AuthMiddleware` 테스트(`SessionStoreTests` 안) + 스펙 대조 | `api/AuthInterceptorTest`(MockWebServer: 헤더·401·공개 operation·오류 바디·바디 없는 상태·오프라인·쿼리 인코딩) + `api/SpecOperationsTest`(`api/openapi.yaml`의 35 operation = 인터페이스 함수, `security: []` = `@NoAuth`) | |
+| `KeychainStoreTests` | `services/SecretStoreTest` | 왕복·격리 + Android 추가: 봉투 형식, 손상 파일 삭제, 키 분실 뒤 다음 쓰기, 쓰기 실패 |
+| `SessionStoreTests`(vault 부분) | `services/SessionVaultTest` | 복원 none/expired/active, 소수점 초, 401 신호(현재 토큰만), 왕복 표식의 영속 |
+| `AppConfigurationTests` | `services/AppConfigurationTest` | `parseApiBaseUrl` 표 + 빌드의 운영 서버 |
+| `AgendaCacheTests` | `services/AgendaCacheTest` | 전부 |
+| `SessionStoreTests` + `SessionAccountTests` | `services/SessionStoreTest` | 브라우저는 `LoginBrowser` 스텁; 콜백은 `handleCallback(url)`, 닫기는 `browserReturned()`. **없는 케이스**: 로그아웃·계정 전환·삭제의 `DELETE /me/devices` 요청과 삭제 실패 뒤 `PUT /me/devices`(5단계 `PushRegistrar`). **다른 기대값**: exchange의 503은 `ServiceUnavailable`(iOS `unexpectedResponse(503)`, `docs/app-android.md` §12-13). **Android 추가**: 표식 없는 콜백 무시, 프로세스 종료 뒤 로그인·재로그인·복귀, 재로그인 중 세션 종료 뒤의 콜백, 로그아웃 뒤 늦게 온 프로필 |
+| `AgendaStoreTests` | `services/AgendaStoreTest` | 전부(`slept`는 가상 시계 `testScheduler.currentTime / 2000`) + Android 추가: `reset()` 전에 줄 서 있던 로드 |
+| `TimetableStoreTests` | `services/TimetableStoreTest` | 전부(`GatedTransport`는 `ScriptedServer.hold()`; 대본이 떨어진 요청은 599) |
+| `EventStoreTests` | `services/EventStoreTest` | 전부 |
+| `SettingsStoreTests` | `services/SettingsStoreTest` | 전부(0.5초는 가상 시간 `advanceTimeBy`; `flush`가 진행 중인 저장을 취소하지 않는 것도 여기) |
+| `FeedStoreTests` | `services/FeedStoreTest` | 전부 |
+| `NotificationHistoryStoreTests` | `services/NotificationHistoryStoreTest` | 전부 |
+| `RouterTests` | `services/RouterTest` | 전부 |
+| `WeekStatusTests.bannerDismissals` | `services/BannerDismissalsTest` | 2단계에서 미룬 것 |
+| iOS `RootView`(테스트 없음) | `services/SyncCoordinatorTest` | 포그라운드·백그라운드·로그인·로그아웃·계정 전환·같은 계정 재로그인(`ScriptedServer.on`으로 경로별 응답) |
+| `SampleAgendaTests` | `testDebug/services/SampleAgendaTest` | 전부 + `UiTestOptions.parse`(인자 대신 extras 값), 시나리오 셋, 심사용 로그인 왕복 |
+| `SampleTimetablesTests` | `testDebug/services/SampleTimetablesTest` | 전부. 세트 검증의 "not a day"는 Android에서 디코드 단계에서 400 `body`라 표에서 뺐다 |
+| `SampleEventsTests` | `testDebug/services/SampleEventsTest` | 전부 |
+| `SampleNotificationsTests` + `UITestPushTests`(서버 부분) | `testDebug/services/SampleNotificationsTest` | 전부; 기기 등록은 Android 토큰(`push_env` 없음)으로, `pushNotice`는 FCM 문자열 맵 |
+| iOS `WeekTextTests`·`DetailTextTests`·`TimetableTextTests`의 ko/fr 포맷 | `androidTest/services/FormattersIcuTest` | 2단계가 미룬 ICU 출력 검사 — 에뮬레이터에서(아래 "에뮬레이터에서 본 ICU 출력") |
 
 **옮기지 않은 케이스**(사유):
 
 - `LocalDateTests` — 아홉 시간대 왕복, 날짜선, 정렬, 월·일 더하기: iOS 자체 `LocalDate` 타입의 동작이고 Android는 `java.time.LocalDate`를 그대로 쓴다(월 끝 클램프는 `TimetableItemDraftTest.aNewSetRunsFromToday…`가 2027-02-28로 확인).
-- `WeekTextTests.titleLocalized`·`columnHeader`의 ko/fr 라벨, `DetailTextTests.timeRange`의 fr, `TimetableTextTests`의 `period`·`cellSummary`·`cellDescription`·`midnightEnd`의 ko/fr — ICU 포맷 출력 검사. JVM 테스트의 `Formatters`는 en-US 대역이라 검사할 대상이 없다; Android 구현(3단계 `services/`)과 함께 에뮬레이터에서 본다. 요일 이름(`weekdayName`)은 `java.time`이라 ko/fr까지 그대로 옮겼다.
-- `WeekStatusTests.bannerDismissals` — `BannerDismissals` 스토어(3단계).
+- `WeekTextTests.titleLocalized`·`columnHeader`의 ko/fr 라벨, `DetailTextTests.timeRange`의 fr, `TimetableTextTests`의 `period`·`cellSummary`·`cellDescription`·`midnightEnd`의 ko/fr — ICU 포맷 출력 검사라 JVM에서는 못 돌고, 3단계부터 `androidTest/services/FormattersIcuTest`가 에뮬레이터에서 같은 기대값을 검사한다. 요일 이름(`weekdayName`)은 `java.time`이라 ko/fr까지 JVM에서 그대로.
 - `APIFailureTests.classifiesThrownErrors`의 `ClientError` 래핑, `AgendaModelTests`·`TimetableModelTests`·`NotificationSettingsTests`·`FeedModelTests`의 생성 스키마(`Components.Schemas.*`) 조립 — Android는 모델이 곧 직렬화 타입이라 JSON 텍스트로 대체.
 - `PushRouteTests`의 Int64·NSNumber·Double id 케이스와 "an id as text" — 위 표.
+
+## 에뮬레이터에서 본 ICU 출력
+
+`./gradlew connectedAndroidTest`의 `FormattersIcuTest`(`AndroidFormatters`: `android.icu` + `DateUtils`)가 iOS 테스트의 ko/fr 기대값을 검사한다. 2026-10-11, Medium Phone API 37 에뮬레이터: 7개 전부 통과. 실제 출력은 테스트가 태그 `SlotRemind/icu`로 남긴다(`adb logcat -d -s SlotRemind/icu`) — 주 제목 ko "10월 5일~11일" · fr "5–11 oct.", 상세 시각 fr "lun. 5 oct., 16:00 – 16:30", 기간 ko "2026년 9월 1일~12월 31일" · fr "1 sept. – 31 déc. 2026", 칸 요약 ko "월 오전 9:00~10:30" · fr "lun., 09:00 – 10:30", 칸 설명 ko "월요일 오전 9:00~10:30" · fr "lundi, 09:00 – 10:30", 자정 끝 fr "dim. 23:00 – 00:00", 리드 요약 en "1 day, 1 hr, 15 min"(ICU는 대시 양옆과 AM/PM 앞에 가는 공백을 넣으므로 영어 정확 비교는 공백을 보통 공백으로 바꾼 뒤 한다). 첫 실행이 잡은 것: `ListFormatter`를 `UNITS`·`NARROW`로 쓰면 영어 리드 요약이 "1 day 1 hr 15 min"(쉼표 없음)이라 iOS의 `.list(type: .and, width: .narrow)`와 같은 `AND`·`NARROW`로 바꿨다(`docs/app-android.md` §12-14).
 
 ## 상태
 
 - 2026-10-09: Android Studio 마법사로 프로젝트 생성(Empty Activity, minSdk 26, targetSdk 37, Kotlin DSL). `docs/app-android.md` v0.1.
 - 2026-10-09: **1단계 골격 완료**(`step1-scaffold`, `docs/app-android.md` §11-1). 패키지 `com.slotremind.app`, 버전 카탈로그(§2 허용 집합 안에서 필요한 것만), `scripts/sync-spec.sh`·`sync-fixtures.sh`(서버 커밋 `39d5621`, iOS 커밋 `7dbf29e`의 픽스처 40개), **API 클라이언트 스파이크 → (b) 손 모델 + Retrofit**(이유는 §2 "API 클라이언트"; 지금은 `model/Agenda.kt`·`AgendaItem.kt`와 `AgendaModelTest`만, 나머지 모델은 2단계), `ui/theme/`(`Tokens.kt`·`Theme.kt`·`Type.kt`·`Icons.kt`, 동적 색 끔), `MainActivity` + `MainTabView`(탭 4개, 빈 화면, Navigation Compose 타입 안전 경로), `BuildConfig.API_BASE_URL`, `scripts/check-design.sh`·`.editorconfig`·경고 = 오류(Kotlin·Lint), CI. 에뮬레이터 스크린샷 `../screenshots/android-1/`. 다음은 **2단계 축자 번역**(`step2-core`, §11-2): `model/` 전부, 화면 논리 전부, `sync-strings.py`, 픽스처 40개 계약 테스트 — UI 없음.
 - 2026-10-09: **2단계 축자 번역 완료**(`step2-core`, `docs/app-android.md` §11-2). `scripts/sync-strings.py` → `strings_shared.xml` en·ko·fr 252개(id 규칙은 §8; 1단계 `strings.xml`의 탭 이름 4개는 생성 id로), `model/` 전부(`ApiJson`: 생략 키 = null·null 미전송·기본값 전송; `ApiError`→`ApiFailure` sealed class, `LoginLink`·`LoginError`, `TimeRules`, 시간표·일정·설정·알림·피드·기기·`PushRoute`), `text/`의 `Strings`·`Formatters` 인터페이스, `features/<화면>/`의 순수 함수 전부(iOS와 같은 파일 이름, Compose·Context 의존 없음), `ui/theme`의 `Tokens` 색 산술·`AppIcons` 표. JVM 테스트 29파일 246개: 픽스처 40개 계약 테스트(`FixtureContractTest`), iOS 테스트 1:1(위 대응표), `XmlStrings`·`JvmFormatters` 대역으로 영어 문장 정확 비교(Robolectric 없음). 다음은 **3단계 의역**(`step3-stores`, §11-3): `SecretStore`·`SessionVault`·`SessionStore`·`AgendaCache`·`AgendaStore`·…·`AppDependencies`, `AuthInterceptor`와 Retrofit, `Strings`·`Formatters`의 Android 구현, Debug 가짜 서버, 로그인 화면과 설정의 계정 절.
+- 2026-10-10: **3단계 의역 완료**(`step3-stores`, `docs/app-android.md` §11-3). `api/`(Retrofit 인터페이스 35 operation·`@NoAuth`·`AuthInterceptor`·`ApiResult`/`apiCall`), `services/`(`SecretStore`·`SessionVault`·`SessionStore`·`UserProfileCache`·`AgendaCache`·스토어 7개·`Router`·`BannerDismissals`·`SyncCoordinator`·`AppConfiguration`·`AndroidStrings`·`AndroidFormatters`·`CustomTabsBrowser`), `AppDependencies` + `SlotRemindApplication`, `MainActivity`(`singleTask`, `slotreminder://auth` 콜백, 프로세스 종료 뒤 왕복 완성), Debug 가짜 서버(`src/debug`: `FakeServerInterceptor`·`UiTestOptions`·`UiTestMode`·`SampleAgenda`·`SampleTimetables`·`FakeTimetableServer`·`FakeEventServer`·`FakeSettingsServer`·`FakeFeedServer`·`SampleNotifications`), 화면은 `RootView`·`LoginScreen`(+ 심사용 로그인 다이얼로그)·설정의 계정·정보 절. JVM 테스트 50파일 479개(대응표 위), 스모크(로그인 → 심사용 로그인 → 탭 4개 → 설정 → 로그아웃)와 `FormattersIcuTest`는 에뮬레이터에서 통과(2026-10-11, 아래 "에뮬레이터에서 본 ICU 출력"). iOS·프롬프트와 다르게 한 것과 iOS에 되돌릴 후보는 `docs/app-android.md` §5.1·§6·§12-13. S25 운영 서버 확인(위 "실제 로그인 확인" 1)은 사용자 몫. 다음은 **4단계 번안**(`step4a-week`부터, §11-4).
