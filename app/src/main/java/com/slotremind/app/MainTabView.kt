@@ -1,6 +1,5 @@
 package com.slotremind.app
 
-import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -25,8 +23,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.slotremind.app.features.settings.SettingsScreen
 import com.slotremind.app.ui.theme.AppIcons
-import com.slotremind.app.ui.theme.SlotRemindTheme
 import kotlinx.serialization.Serializable
 
 /** The top-level destinations: the four tabs of docs/app-ios.md §4, as type-safe routes (app-android.md §2). */
@@ -54,8 +52,8 @@ private enum class TabItem(val route: Tab, @param:StringRes val label: Int, val 
 
 /**
  * The four tabs — Week · Upcoming · Timetable · Settings — in a bottom `NavigationBar` with the labels always
- * shown (docs/app-android.md §3.2), each a top-level destination of one `NavHost`. The screens arrive in step 4;
- * until then each tab shows its name.
+ * shown (docs/app-android.md §3.2), each a top-level destination of one `NavHost`. The Settings tab has its step-3
+ * sections; the other screens arrive in step 4 and until then each tab shows its name.
  */
 @Composable
 fun MainTabView() {
@@ -94,7 +92,7 @@ fun MainTabView() {
             composable<Tab.Week> { TabPlaceholder(R.string.week) }
             composable<Tab.Upcoming> { TabPlaceholder(R.string.upcoming) }
             composable<Tab.Timetable> { TabPlaceholder(R.string.timetable) }
-            composable<Tab.Settings> { TabPlaceholder(R.string.settings) }
+            composable<Tab.Settings> { SettingsScreen() }
         }
     }
 }
@@ -104,14 +102,5 @@ fun MainTabView() {
 private fun TabPlaceholder(@StringRes label: Int) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(text = stringResource(label), style = MaterialTheme.typography.titleLarge)
-    }
-}
-
-@Preview(name = "Light")
-@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun MainTabViewPreview() {
-    SlotRemindTheme {
-        MainTabView()
     }
 }

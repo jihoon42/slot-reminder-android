@@ -5,7 +5,7 @@
 ## 0. 이 문서를 읽는 법
 
 - `app-ios.md` §4(화면)·§5(흐름)·§6(데이터 계층)·§7(격자)·§8(다국어)·§12(열린 문제)는 **두 앱의 동작 명세**다. Android 코드가 그와 다르게 동작하면 버그다. 예외는 §3.2 관습 표가 "바꾼다"고 적은 것뿐이다.
-- **번역의 원문은 명세 + 테스트 + 픽스처이고, Swift 코드가 아니다.** Swift에는 iOS에서만 필요했던 우회가 있다 — 소수점 초 관대 디코더(`DateTranscoder`), 테스트의 ICU 공백 정규화, 툴바 제목 70% 축소, `UIDatePicker` 래퍼, `UIPasteboard`, 자체 `LocalDate` 타입. 이런 것은 옮기지 않는다. 명세가 침묵할 때만 Swift를 읽고, 그 답을 `app-ios.md`에 적어 넣어 명세가 플랫폼 중립이 되게 한다.
+- **번역의 원문은 명세 + 테스트 + 픽스처이고, Swift 코드가 아니다.** Swift에는 iOS에서만 필요했던 우회가 있다 — 소수점 초 관대 디코더(`DateTranscoder`), 테스트의 ICU 공백 정규화, 툴바 제목 70% 축소, `UIDatePicker` 래퍼, `UIPasteboard`, 자체 `LocalDate` 타입. 이런 것은 옮기지 않는다. 명세가 침묵할 때만 Swift를 읽고, 그 답을 `app-ios.md`에 적어 넣어 명세가 플랫폼 중립이 되게 한다(iOS 쪽이 옮기기 전까지 `docs/port-notes.md`에 모은다).
 - 공통 동작을 바꿀 때는 `app-ios.md`를 먼저 고치고 두 앱이 따른다. 두 저장소의 모든 PR 본문에 한 줄을 둔다: "다른 플랫폼: 이식 필요 / 해당 없음".
 - 이식 단위는 **층**이다(§11): 순수 논리 → 스토어 → 화면 → 푸시. iOS가 화면 단위로 간 것은 명세를 써 가며 만들었기 때문이고, Android는 명세가 있으니 층 단위가 더 싸다.
 
@@ -79,7 +79,7 @@
 | `ASWebAuthenticationSession` | Custom Tabs + intent-filter(§5.1) | |
 | `scenePhase == .active` | `ProcessLifecycleOwner`의 `ON_START` | |
 | APNs `UIApplicationDelegateAdaptor` | `FirebaseMessagingService`(§5.3) | |
-| `-uiTesting` 실행 인자 | 인텐트 extras(`--ez uiTesting true`, `--ez uiTestSignedIn true`, `--es uiTestScenario paused`, `--ez uiTestPushPrompt true`, `--es uiTestOpenPush …`), Debug 전용 `FakeServerInterceptor` | `adb shell am start`와 UI 테스트가 같은 길 |
+| `-uiTesting` 실행 인자 | 인텐트 extras(`--ez uiTesting true`, `--ez uiTestSignedIn true`, `--es uiTestScenario paused`, `--ez uiTestPushPrompt true`, `--es uiTestOpenPush …`), Debug 전용 `FakeServerInterceptor`(`UiTestOptions`가 읽는다) | `adb shell am start -S …`와 UI 테스트가 같은 길. `-S`는 떠 있는 프로세스를 먼저 죽인다 — 의존성은 첫 Activity의 실행 인텐트로 한 번만 만들어지므로(§6) |
 | `xcrun simctl push` | Debug 전용 "샘플 알림 보내기"(설정 맨 아래, `BuildConfig.DEBUG`에서만) + Firebase 콘솔 테스트 전송 | |
 
 ### 3.3 Android에만 있는 것
@@ -142,15 +142,17 @@
 
 상태 기계는 `app-ios.md` §5.1 그대로(`signedOut` → `authenticating` → `signedIn`; 401·만료·로그아웃·삭제·재로그인·계정 전환·`syncLocale`). Android 쪽:
 
-- `logInWith42`: `SessionStore`가 `authenticating`으로 가고 `CustomTabsIntent`로 `/v1/auth/login?platform=android`를 연다. 콜백 `slotreminder://auth?code=…`는 `MainActivity`(`singleTask`)의 `onNewIntent`로 온다 → `LoginLink.parse`(순수) → `exchangeLoginCode`. `?error=`면 `LoginError`.
-- **취소 판정**: Custom Tab을 닫으면 콜백 없이 Activity가 `onResume`된다. `onNewIntent`가 코드를 넘기지 않은 채 `onResume`에 도달하면 `authenticating`을 `signedOut(null)`로 되돌린다(문구 없음). 순서는 `onNewIntent` → `onResume`이라 코드가 있으면 먼저 처리된다.
-- 재로그인(일시정지 배너)도 같은 길. 같은 계정이면 토큰만 교체, 다른 계정이면 `sessionUserChanged`.
-- 비밀: `SecretStore`(Keystore AES-GCM, IV + 암호문 파일). 복호화 실패는 "토큰 없음"이다.
-- 앱 시작: `SecretStore`의 만료 전 토큰 → `UserProfileCache`(DataStore)로 `signedIn` 즉시 → `getMe`. 프로세스 종료 뒤 복원도 이 길이다.
+- `logInWith42(browser)`: `SessionStore`가 `authenticating`으로 가고, **진행 중인 왕복 표식**(`SessionVault.beginLogin(LOGIN)`, `SecretStore`에 영속)을 둔 뒤 `LoginBrowser`(앱은 `CustomTabsBrowser`: `CustomTabsIntent`로 `/v1/auth/login?platform=android`, 테스트는 가짜)를 연다. 브라우저가 없으면(`ActivityNotFoundException`) 표식을 지우고 `signedOut(loginFailed(browserFailed))`. 콜백 `slotreminder://auth?code=…`는 `MainActivity`(`singleTask`)의 `onNewIntent`로 — 프로세스가 죽어 있었으면 재생성된 Activity의 **실행 인텐트**로 — 와서 `SessionStore.handleCallback(url)` → `LoginLink.parse`(순수) → `exchangeLoginCode`. `?error=`면 `LoginError`.
+- **콜백은 이 설치가 시작한 왕복이 있을 때만 받는다**(3단계 결정, iOS와 다름): `handleCallback`은 표식을 소비하며 시작하고, 표식이 없으면 링크를 무시한다. 이유는 둘 — ① Custom Tab은 별도 액티비티라 콜백이 비동기 인텐트로 오고 그사이 **프로세스가 죽을 수 있다**(표식이 `SecretStore`에 있어 재생성된 앱이 그 왕복을 완성한다: 로그인은 로그인으로, 재로그인은 재로그인으로 — iOS의 인앱 시트에는 없는 일) ② 표식이 없는 `slotreminder://auth?code=`는 다른 앱이 보낸 링크라 받으면 남의 계정으로 로그인될 수 있다(iOS는 signedOut이면 `onOpenURL`을 받는다 — §12-13).
+- **취소 판정**: Custom Tab을 닫으면 콜백 없이 Activity가 `onResume`된다. `MainActivity.onResume`은 매번 `SessionStore.browserReturned()`를 부르고, 스토어는 표식이 남아 있을 때만 — 즉 이번 복귀에 콜백이 없었을 때만 — 로그인은 `signedOut(null)`로(문구 없음), 재로그인은 `reloginOutcome = cancelled`로 되돌린다. 순서는 `onNewIntent` → `onResume`이라 콜백이 있으면 표식이 먼저 소비돼 `onResume`은 아무것도 하지 않는다. 표식은 콜백 없는 복귀마다 지워지므로 만료 시간이 필요 없고, 프로세스 종료 뒤 런처로 다시 켜도 같은 규칙으로 정리된다.
+- 재로그인(일시정지 배너, `logInAgainWith42(browser)`)도 같은 길(표식 `RELOGIN`). 결과는 `reloginOutcome: StateFlow<ReloginOutcome?>`로 — 호출자가 기다리는 값이 아니라 상태다(프로세스가 죽어도 완성되니까); `renewed`는 `SyncCoordinator`가 받아 `AgendaStore.refresh(RELOGIN)`, 실패 문구는 배너가 보여 주고 `clearReloginOutcome()`. 같은 계정이면 토큰만 교체, 다른 계정이면 사용자 변경 → `sessionUserChanged`. **순서가 iOS와 다르다**: iOS는 "옛 토큰으로 `logout` → 새 세션 채택"인데 Android는 "채택 → 옛 토큰으로 `logout`(전용 클라이언트, 최선 노력)". 탭에서 돌아오는 순간 포그라운드 훅(§5.2)이 옛 토큰으로 `getMe`·아젠다 요청을 보내므로, 폐기를 먼저 하면 그 요청들의 401이 아직 현재인 옛 토큰을 만료시켜 로그인 화면이 깜빡인다. 채택이 먼저면 옛 토큰의 401은 `SessionVault.markExpired`가 무시한다(현재 토큰이 아니라서). 요청 순서(exchange → logout)는 같다. 재로그인 중 세션이 끝났으면(401·만료) 돌아온 콜백은 **로그인**으로 처리한다 — 사용자는 42 로그인을 끝냈으니까.
+- `refresh()`의 `getMe` 답은 **시작할 때의 사용자가 아직 세션의 사용자일 때만** 적용한다(iOS에는 없는 가드): 포그라운드 훅과 로그아웃·계정 전환이 겹칠 때 늦게 온 옛 프로필이 새 상태를 덮지 않게.
+- 비밀: `SecretStore`(Keystore AES-GCM, `[버전 1][IV 길이][IV][암호문+태그]` 파일, `filesDir/secrets/<키>`; 키는 `KeyProvider`로 주입 — 앱은 `AndroidKeyProvider`, JVM 테스트는 메모리 키). 복호화 실패·키 분실은 "토큰 없음"이고 그 파일은 지운다.
+- 앱 시작: `SessionVault`가 `SecretStore`의 세션을 읽고(만료면 지움), `UserProfileCache.restoreBlocking`이 세션이 있을 때만 프로필을 주고 없으면 묵은 프로필을 지운다(`AppDependencies.make`에서 한 번, 블로킹 — 그리기 전이라 캐시된 프로필로 즉시 `signedIn`). 그다음 `getMe`. 프로세스 종료 뒤 복원도 이 길이다.
 
 ### 5.2 포그라운드 동기화
 
-`ProcessLifecycleOwner`의 `ON_START`마다 `AgendaStore.refresh(trigger = FOREGROUND)`, 백그라운드(`ON_STOP`)에 `SettingsStore.flush()`. 트리거·60초 대체·`.navigation`·`.relogin`·`.serverZoneChanged`·`.scheduleChanged`·`.push`는 `app-ios.md` §5.2·§6 그대로.
+iOS `RootView`가 하던 일을 뷰 없이 **`SyncCoordinator`**(`services/`)가 한다 — `AppDependencies`가 만들고 `ProcessLifecycleOwner`에 붙인다. `ON_START`마다 `SessionStore.refresh()` → `syncLocale()`, 그리고 세션 사용자가 있으면 `AgendaStore.refresh(trigger = FOREGROUND)`; 백그라운드(`ON_STOP`)에 `SettingsStore.flush()`; 세션 사용자 변경(`session.state`의 사용자 흐름, `distinctUntilChanged`)을 일곱 스토어의 `sessionUserChanged(previous, current)`에 퍼뜨리고 로그인·계정 전환이면 `syncLocale()`; `reloginOutcome`이 `renewed`면 `AgendaStore.refresh(RELOGIN)`. 트리거·60초 대체·`.navigation`·`.relogin`·`.serverZoneChanged`·`.scheduleChanged`·`.push`는 `app-ios.md` §5.2·§6 그대로. 로그인의 Custom Tab이 뜨는 동안 앱은 `ON_STOP`·`ON_START`를 한 번씩 지나므로 `refresh()`는 로그인 진행 중(토큰 없음)이면 아무것도 하지 않고, 재로그인 중의 옛 토큰 요청은 §5.1의 순서가 받아 낸다.
 
 ### 5.3 푸시(FCM) — `app-ios.md` §5.3의 대응
 
@@ -173,13 +175,14 @@
 
 `app-ios.md` §6의 스토어를 같은 이름·같은 책임으로 옮긴다. 모양만 다르다.
 
-- 상태는 `MutableStateFlow`(외부엔 `StateFlow`), 변경은 `Dispatchers.Main`의 코루틴에서만. 화면은 `collectAsStateWithLifecycle`.
-- iOS `Task`는 `CoroutineScope(SupervisorJob() + Dispatchers.Main)`(`AppDependencies`가 소유)의 `launch`. `generation`으로 늦게 온 답을 버리는 규칙은 그대로.
-- `AgendaCache`(iOS actor)는 `Mutex` + `Dispatchers.IO`. 파일 배치·범위 불일치 미스·깨진 파일 삭제·±8주 정리는 그대로.
-- `SettingsStore`의 0.5초 묶음은 `delay(500)` 잡을 취소·재예약으로.
+- 상태는 스토어마다 **`State` data class 하나**를 `MutableStateFlow`(외부엔 `StateFlow<State>`)로 — iOS의 필드들이 `State`의 속성이고(`weeks`·`syncState`·`lastRefresh`…), 한 번의 `update { copy(…) }`로 원자적으로 바뀐다(3단계 결정). 변경은 `Dispatchers.Main.immediate`의 코루틴에서만. 화면은 `collectAsStateWithLifecycle`.
+- iOS `Task`는 `AppDependencies.scope`(`SupervisorJob() + Dispatchers.Main.immediate`)의 `launch`. **`generation`으로 늦게 온 답을 버리는 규칙은 그대로**(Job 취소로 바꾸는 것도 검토했지만, 로그아웃 뒤 돌아온 쓰기가 `SessionExpired`를 돌려주는 계약과 테스트 대응이 흐려져 두었다). `AgendaStore.load`는 `Mutex`로 직렬이고, `generation`은 **호출 시점**에 읽어 두므로 `reset()` 전에 줄 서 있던 로드는 차례가 와도 아무것도 하지 않는다(iOS는 시작 시점에 읽어 옛 사용자의 로드가 새 사용자 아래 잠깐 실행될 수 있다 — §12-13).
+- `AgendaCache`(iOS actor)는 `Mutex` + `Dispatchers.IO`. 파일 배치·범위 불일치 미스·깨진 파일 삭제·±8주 정리는 그대로. 내용은 `Agenda`를 `ApiJson`으로(ISO 인스턴트, 나노초까지 정확).
+- `SettingsStore`의 0.5초 묶음은 `delay(500)` 잡을 취소·재예약으로. `flush()`는 예약 잡을 취소하지 않고 바로 `save()`한다 — Kotlin은 Job 취소가 진행 중인 PUT에 전파돼 그 답이 버려지고 그 변경이 화면에 남는다(Android 메모: iOS의 `flush()`는 취소하지만 `save()`가 비구조 `Task`라 취소가 PUT에 닿지 않아 같은 문제가 없다); 늦게 깬 예약 잡은 보낼 게 없어 그냥 끝난다.
 - `TimetableStore`·`EventStore`의 "뒤에서 도는 아젠다 재로드"는 `agendaReload: Job`으로(화면은 기다리지 않고 테스트는 `join`).
-- 네트워크·파일은 `services/`의 `suspend` 함수에서만. 화면 코드에 `withContext`가 나오면 잘못된 것이다.
+- 네트워크·파일은 `services/`의 `suspend` 함수에서만. 화면 코드에 `withContext`가 나오면 잘못된 것이다. Retrofit 인터페이스는 `api/SlotRemindApi`(함수 이름 = operationId 35개, `security: []`는 `@NoAuth`), 응답→`ApiResult`/`ApiFailure` 변환은 `api/ApiResult.kt`의 `apiCall`·`apiCallNoBody` 한 곳(2xx 바디 = 값, 그 밖은 `Error` 바디 또는 상태만으로; 503은 어디서든 `ServiceUnavailable`).
 - 모델: 생성 타입이든 손으로 쓴 타입이든 화면은 `model/`의 타입만 본다. (a)면 `api.X.toModel()` 변환이 있고 (b)면 `model/`이 곧 직렬화 타입이다.
+- 가짜 서버(Debug)는 **OkHttp 인터셉터** `FakeServerInterceptor`로 `AuthInterceptor` 뒤에 끼운다 — 토큰을 보고 계정을 가르고, 네트워크에 닿지 않는다(기본 주소 `https://uitest.invalid/v1`). 켜는 법은 §3.2의 인텐트 extras(`UiTestOptions`); `SlotRemindApplication`이 **첫 Activity의 실행 인텐트**로 `AppDependencies`를 한 번 만들므로, 이미 떠 있는 프로세스에는 extras가 닿지 않는다 → `adb shell am start -S …`로 죽이고 켠다.
 
 ## 7. 격자 — Compose로
 
@@ -223,8 +226,14 @@
 | `Keychain`(`SecretStore`) | `SecretStore`(Keystore AES-GCM) |
 | `UserDefaults`(`UserProfileCache`) | `DataStore<Preferences>` |
 | `Application Support` | `filesDir` |
-| `ASWebAuthenticationSession` / `onOpenURL` | Custom Tabs / `onNewIntent` |
+| `ASWebAuthenticationSession` / `onOpenURL` | `LoginBrowser`(`CustomTabsBrowser`) / `MainActivity.onNewIntent` → `SessionStore.handleCallback`; 콜백 없는 복귀 `onResume` → `browserReturned` |
+| `logInWith42 { url in … }`가 돌려주는 콜백 URL | 돌려주지 않는다 — 왕복 표식 `SessionVault.PendingLogin`(`LOGIN`/`RELOGIN`)과 `handleCallback`·`browserReturned` |
+| `logInAgainWith42` → `ReloginOutcome` 반환 | `reloginOutcome: StateFlow<ReloginOutcome?>` + `clearReloginOutcome()` |
+| `RootView`의 `scenePhase`·`onChange(user)` | `SyncCoordinator`(`ProcessLifecycleOwner` 관찰자, 사용자 변경 fan-out) |
 | `scenePhase` | `ProcessLifecycleOwner` |
+| `Result<T, APIFailure>` | `ApiResult<T>`(`Success(value, status)` / `Failure(failure)`) |
+| `UITestTransport` / `UITestOptions` | `FakeServerInterceptor` / `UiTestOptions`(`src/debug`) |
+| `AppDependencies.makeUITesting` | `UiTestMode.makeUiTesting`(`src/debug`; release는 null을 돌려주는 stub) |
 | `AppDelegate`(APNs) / `PushCoordinator` | `FirebaseMessagingService` / `PushCoordinator` |
 | `os.Logger("com.slotremind.app", "agenda")` | `Log.d("SlotRemind/agenda", …)`, 비밀 없이, 토큰 끝 4자 |
 | `#if DEBUG` | `BuildConfig.DEBUG` / `src/debug` 소스셋 |
@@ -241,7 +250,7 @@
 
 ## 10. 테스트 전략과 CI
 
-- 단위(JVM, `./gradlew test`): `app-ios.md` §9의 목록을 그대로 옮긴다 — 순수 함수 전부(격자·시간·초안·오류·섹션·문구·`LocaleSync`·`IntraLinks`·`PushRoute`·설정 정규화·피드 링크), 모델 변환(픽스처 40개 전부 디코드 = **계약 테스트**), 캐시(임시 폴더), 스토어(가짜 전송으로 iOS 스토어 테스트의 시나리오 그대로), 가짜 서버 자체.
+- 단위(JVM, `./gradlew test`): `app-ios.md` §9의 목록을 그대로 옮긴다 — 순수 함수 전부(격자·시간·초안·오류·섹션·문구·`LocaleSync`·`IntraLinks`·`PushRoute`·설정 정규화·피드 링크), 모델 변환(픽스처 40개 전부 디코드 = **계약 테스트**), 캐시(임시 폴더), 스토어(iOS `FakeTransport`의 대응 `support/ScriptedServer` — 응답 대본을 순서대로, 또는 `on(method, path, …)`로 경로별로 돌려주는 OkHttp 인터셉터; `hold()`/`holdNext(n)`/`open()`이 iOS `GatedTransport`; 대본이 떨어지면 599), 가짜 서버 자체(**`src/testDebug`**: debug 소스셋의 클래스를 보는 테스트는 여기, `./gradlew test`가 release 변형도 돌리므로 `src/test`에서는 가짜 서버를 참조하지 않는다). 스토어는 `runTest`의 `backgroundScope`에서 돌리고(끝나지 않는 collector가 있어서) 그 작업은 `runCurrent()`가 돌린다(`advanceUntilIdle()`은 백그라운드 작업만 남으면 멈춘다); IO 스레드의 답은 `support/eventually { }`로 기다린다. 가짜 서버·`AuthInterceptor`는 MockWebServer로 실제 HTTP 한 번.
 - 스모크 1개(`androidTest`, Compose UI 테스트): iOS `SmokeTests`의 단계 그대로. 인텐트 extras로 `FakeServerInterceptor`를 켠다. **PR 전 에뮬레이터에서 로컬 통과**가 규칙(iOS의 "로컬 초록 뒤 PR"과 같다).
 - 가짜 서버(Debug 소스셋): `SampleAgenda`·`SampleTimetables`·`FakeTimetableServer`·`FakeEventServer`·`FakeSettingsServer`·`FakeFeedServer`·`SampleNotifications`를 같은 이름·같은 규칙으로. 계정 둘(`demo`·`student1`), 시나리오 `paused`·`timezone`·`offline`. `@Preview`도 같은 샘플을 쓴다.
 - 수동: 에뮬레이터에서 운영 서버 실제 로그인(Custom Tabs는 에뮬레이터에서 된다), S25에서 각 단계 확인과 푸시.
@@ -255,7 +264,7 @@
 
 1. ✅ **골격**(`step1-scaffold`, 2026-10-09 완료 — 스파이크는 (b), §2 "API 클라이언트"; 포매터는 없음, §12-5; 스크린샷 `../screenshots/android-1/`) — ① `namespace`·`applicationId`를 `com.slotremind.app`으로, 소스 폴더도 옮긴다 ② `.idea/`를 git에서 빼고(`.gitignore` 추가) `google-services.json`·`*.jks`·`*.keystore`도 미리 ignore ③ 버전 카탈로그에 의존성(§2 허용 집합 안에서 필요한 것만) ④ `scripts/sync-spec.sh`·`sync-fixtures.sh` ⑤ **클라이언트 스파이크**: (a)를 먼저 시도해 §2의 판정 기준을 돌리고, 결과와 결정을 이 문서 §2에 적는다 — 어느 쪽이든 `agenda.json`이 디코드되는 테스트 하나가 남는다 ⑥ `ui/theme/`(`Tokens.kt`·`Theme.kt`·`Type.kt`·`Icons.kt`, 동적 색 끔) ⑦ `MainActivity` + `NavigationBar` 탭 4개(빈 화면) + `enableEdgeToEdge` ⑧ `BuildConfig.API_BASE_URL`(debug·release 둘 다 운영 서버; 로컬 서버는 README) ⑨ `scripts/check-design.sh`(색 리터럴·`fontSize =`·그림자·그라데이션 금지, `Tokens.kt`·`Type.kt` 예외) ⑩ `.editorconfig`(공식 Kotlin 스타일) ⑪ CI ⑫ AVD 만들기 명령을 README에. 완료 기준: `./gradlew lint test assembleDebug`가 로컬·CI에서 초록, 에뮬레이터와 S25에 설치돼 탭 4개가 보인다.
 2. ✅ **축자 번역**(`step2-core`, 2026-10-09 완료 — JVM 테스트 29파일 246개, 픽스처 40개 계약 테스트, `strings_shared.xml` en·ko·fr 252개; 대응표와 옮기지 않은 케이스는 README) — `model/` 전부(`User`·`SessionState`·`ApiFailure`·`LoginError`·`LoginLink`·`AgendaItem`과 케이스·`AgendaItemText`·`IntraLinks`·`Agenda`·`SyncStatus`·`AgendaState`·`TimeRules`·시간표·일정 입력 타입·`NotificationSettings`·`QuietHours`·`LeadMinutes`·`NotificationItem`·`Feed`·`FeedLinks`·`JsonValues`·`PushRoute`), 화면 논리 전부(`WeekLayout`·`WeekGridMetrics`·`WeekText`·`WeekSelection`·`WeekLongPress`·`WeekFirstScroll`·`WeekStatus`·`UpcomingSections`·`DetailText`·`TimetableSections`·`TimetableText`·`TimetableItemDraft`·`TimetableSetDraft`·`ColorChoice`·`TimetableFormErrors`·`EventDraft`·`EventFormErrors`·`SettingsText`·`FeedText`·`NotificationSections`·`NotificationText`·`LocaleSync`), `sync-strings.py`와 생성된 `strings_shared.xml`. **UI 없음.** 완료 기준: iOS 테스트 파일 목록과 1:1로 옮긴 테스트가 초록이고(옮기지 못한 케이스는 README에 이유와 함께 적는다), 픽스처 40개 계약 테스트 통과.
-3. **의역**(`step3-stores`) — `SecretStore`·`SessionVault`·`SessionStore`(Custom Tabs, 코드 교환, 데모, 401, 재로그인·계정 전환, 계정 삭제, `syncLocale`)·`UserProfileCache`·`AgendaCache`·`AgendaStore`·`TimetableStore`·`EventStore`·`SettingsStore`·`FeedStore`·`NotificationHistoryStore`·`Router`·`BannerDismissals`·`AppDependencies`·포그라운드 훅, `AuthInterceptor`, Debug 가짜 서버 전부 + 인텐트 extras, 스토어 테스트. 화면은 **로그인 화면과 설정의 계정 절(로그인·이름·캠퍼스·로그아웃)만**. 완료 기준: S25에서 운영 서버로 실제 42 로그인 → 계정 절에 내 로그인·캠퍼스 → 로그아웃 → 재로그인 → 앱을 죽이고 다시 켜도 로그인 유지(개발자 옵션 "활동 유지 안 함"으로 프로세스 종료까지).
+3. ✅ **의역**(`step3-stores`, 2026-10-10 로컬 완료; S25 운영 서버 확인은 사용자 몫 — README "실제 로그인 확인") — `api/`(Retrofit 35 operation·`@NoAuth`·`AuthInterceptor`·`ApiResult`), `SecretStore`(봉투 + AES-GCM, `KeyProvider`)·`SessionVault`(토큰·`install_id`·왕복 표식)·`SessionStore`(Custom Tabs 왕복과 프로세스 종료, 코드 교환, 데모, 401, 재로그인·계정 전환, 계정 삭제, `syncLocale`)·`UserProfileCache`(DataStore)·`AgendaCache`·`AgendaStore`·`TimetableStore`·`EventStore`·`SettingsStore`·`FeedStore`·`NotificationHistoryStore`·`Router`·`BannerDismissals`·`SyncCoordinator`·`AppDependencies`(+ `SlotRemindApplication`), `AndroidStrings`·`AndroidFormatters`, Debug 가짜 서버 전부(`FakeServerInterceptor`·`UiTestOptions`·`UiTestMode`) + 인텐트 extras, 스토어·가짜 서버 테스트, 화면은 **로그인 화면(+ 심사용 로그인 다이얼로그)과 설정의 계정 절·정보 절만**, 스모크(로그인 → 심사용 로그인 → 탭 4개 → 설정에 로그인 → 로그아웃 → 로그인 화면), ICU ko/fr 포맷은 androidTest(`FormattersIcuTest`)로 에뮬레이터에서. 완료 기준: S25에서 운영 서버로 실제 42 로그인 → 계정 절에 내 로그인·캠퍼스 → 로그아웃 → 재로그인 → 앱을 죽이고 다시 켜도 로그인 유지(개발자 옵션 "활동 유지 안 함"으로 프로세스 종료까지).
 4. **번안** — 탭 하나씩 PR, 각각 S25에서 운영 서버로 확인. `step4a-week`(격자·상태 줄·배너·상세 바텀시트·롱프레스 메뉴·재로그인·시간대 전환), `step4b-upcoming`(다가오는 + 행 탭), `step4c-timetable-events`(시간표 네 화면·수업 편집기·일정 편집기·`QuarterHourPicker`·색 격자·상세의 "편집"), `step4d-settings-feeds-history`(설정 전부·`LeadsPicker`·피드 셋·이력·계정 삭제). 각 PR에 `design.md` §6의 `@Preview`와 스모크 단계. 완료 기준은 `app-ios.md` §11의 3b·4a·4b·5의 것과 같다.
 5. **푸시**(`step5-push`) — Firebase 프로젝트·`google-services.json`(사용자), 채널, 권한 설명 시트와 설정의 권한 줄, `FirebaseMessagingService`, `PushRegistrar`, 딥링크(콜드 스타트 포함), 포그라운드 알림, Debug "샘플 알림 보내기", 서버 `channel_id`(§12-2). 완료 기준: 슬롯 창 하나 열고 30분 전 리마인더가 S25에 도착, 탭하면 상세. 서버 FCM 경로의 첫 실물 검증이기도 하다.
 6. **마무리**(`step6-polish`) — ko·fr 검수(생성 스크립트 재실행), 다크 테마, 글꼴 배율 최대, TalkBack, 360dp(에뮬레이터 Pixel 계열 narrow)와 **API 26 에뮬레이터**에서 한 번, 가로 모드 깨짐만 확인, 개인정보 처리방침 링크(iOS §12-3과 같은 페이지), Play 데이터 보안 답안, 스크린샷, 스모크 전체 통과.
@@ -275,3 +284,7 @@
 10. **데모 계정의 계정 삭제** — `app-ios.md` §12-10과 같은 결정을 기다린다. Play 심사도 로그인 앱엔 심사용 계정을 요구하므로 데모 로그인은 그대로 쓴다.
 11. **프로세스 종료와 편집기** — `rememberSaveable`로 초안을 지키는 범위(수업·일정·세트 편집기)와 복원 뒤 서버 오류 상태의 처리는 4c에서 정한다.
 12. **`targetSdk 37`** — Play 요구치(제출 시점의 최신 target)를 넘는지 7단계에서 확인.
+13. **iOS에 되돌릴 것(3단계에서 본 것, "이식 필요" 후보; `docs/port-notes.md`에도)** — ① `SessionStore.refresh()`의 늦은 `getMe` 답이 로그아웃·계정 전환 뒤 상태를 덮는다(Android는 가드를 두었다, §5.1) ② `AgendaStore`의 줄 서 있던 로드가 `reset()` 뒤에 옛 사용자의 주를 잠깐 로드할 수 있다(Android는 `generation`을 호출 시점에 읽는다, §6) ③ signedOut일 때 `onOpenURL`의 `slotreminder://auth?code=`를 누구의 것이든 받는다(Android는 시작한 왕복이 있을 때만, §5.1) ④ iOS는 `.undocumented` 분기 17곳(`SessionStore`의 exchange·demoLogin·updateTimeZone·getMe, `TimetableStore`, `EventStore`, `AgendaStore`)이 `APIFailure.unexpected` 헬퍼를 거치지 않아 503이 `unexpectedResponse(503)`로 나온다(`app-ios.md` §5.5 "한 곳에서 가른다"와 어긋남; Android는 `apiCall` 한 곳에서 `ServiceUnavailable`) — 헬퍼로 통일하는 iOS PR. 각각 작은 iOS PR 하나. 2026-10-11: `SettingsStore.flush()` 항목은 뺐다 — iOS의 `save()`는 비구조 `Task`라 취소가 진행 중인 PUT에 닿지 않는다(§6의 Android 메모).
+14. **`ListFormatter`의 "and"** — `Formatters.list`의 "A, B, C"(iOS `.list(type: .and, width: .narrow)`: 접속사 없는 좁은 폭)는 ICU `ListFormatter`의 `Type.AND`·`Width.NARROW`가 공개된 Android 13+에서만; 12 이하는 `ListFormatter.getInstance(locale)`의 "A, B, and C"다. `Type.UNITS`는 쓰지 않는다 — 좁은 폭의 영어는 쉼표까지 빼 "1 day 1 hr 15 min"이 된다(3단계 에뮬레이터에서 본 것). 설정의 리드 요약·피드의 포함 항목에 보인다. 6단계의 API 26 에뮬레이터에서 보고 거슬리면 그때 결정.
+15. **상대 시각의 상한** — `DateUtils.getRelativeTimeSpanString`은 일주일 넘은 차이를 "2 weeks ago"가 아니라 날짜("Oct 1")로 쓴다(iOS `RelativeFormatStyle`과 다름). 상태 줄 "Updated …"에 일주일 넘은 동기화가 보일 일은 드물어 둔다; 바꾼다면 `android.icu.text.RelativeDateTimeFormatter`.
+16. **"Not configured" 화면 없음** — `API_BASE_URL`은 `BuildConfig` 상수라 잘못되면 `AppConfiguration.parseApiBaseUrl`이 앱 시작에서 던진다(빌드 버그가 즉시 드러남). iOS의 `ContentUnavailableView` 대응은 두지 않았다; 생성된 `not_configured` 문자열은 쓰이지 않는다.

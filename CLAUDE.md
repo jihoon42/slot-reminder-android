@@ -7,6 +7,7 @@
 | 파일 | 역할 |
 |---|---|
 | `docs/app-android.md` | 이식 규칙과 Android 쪽 결정: 결정(§2), **관습 표(§3)**, 화면의 Android 구성(§4), 흐름의 Android 쪽(§5), 데이터 계층(§6), 격자(§7), 다국어(§8), **용어집(§9)**, 테스트·CI(§10), **구현 순서(§11)**, 열린 문제(§12) |
+| `docs/port-notes.md` | Swift에서 찾은 답(명세가 침묵한 것)과 iOS에 되돌릴 후보(§12-13) — 단계마다 PR 본문의 목록을 옮긴다. iOS 세션이 `../android/docs/port-notes.md`로 읽는다 |
 | `../ios/docs/app-ios.md` | **두 앱의 동작 명세** — 화면(§4), 흐름(§5), 데이터 계층(§6), 격자(§7), 다국어(§8), 테스트 목록(§9), 열린 문제(§12). 동작이 여기와 다르면 버그다(`app-android.md` §3.2의 예외만 빼고) |
 | `../ios/docs/design.md` | 디자인 규칙 v0.2: 토큰 값(§4), 격자 시각 규칙(§5), 상태별 Preview 목록(§6), 코드로 옮기는 규칙(§8), 고칠 것(§10). pt는 dp로 1:1 |
 | `../ios/SlotRemindTests/` | 순수 함수의 정답지. 테이블 테스트를 그대로 옮긴다. `Fixtures/*.json`은 `scripts/sync-fixtures.sh`로 복사해 두 앱이 같은 파일을 디코드한다 |
@@ -40,9 +41,9 @@ scripts/sync-fixtures.sh            # ../ios/SlotRemindTests/Fixtures → app/sr
 scripts/sync-strings.py             # ../ios/.../Localizable.xcstrings → res/values*/strings_shared.xml
 emulator -list-avds; emulator -avd <이름> &        # AVD 띄우기 (만드는 법은 README)
 adb devices                         # 에뮬레이터·S25 연결 확인
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.slotremind.app/.MainActivity                                   # 운영 서버
-adb shell am start -n com.slotremind.app/.MainActivity --ez uiTesting true --ez uiTestSignedIn true   # 가짜 서버로 탭에서 시작(스크린샷용; --es uiTestScenario paused|timezone|offline)
+adb install --user 0 -r app/build/outputs/apk/debug/app-debug.apk    # --user 0: 삼성 듀얼 메신저 공간에 사본이 깔리지 않게
+adb shell am start -S -n com.slotremind.app/.MainActivity                                   # 운영 서버(-S: 떠 있는 프로세스를 먼저 죽인다)
+adb shell am start -S -n com.slotremind.app/.MainActivity --ez uiTesting true --ez uiTestSignedIn true   # 가짜 서버로 탭에서 시작(스크린샷용; --es uiTestScenario paused|timezone|offline)
 adb logcat -s SlotRemind                             # 앱 로그(태그 SlotRemind/*)
 ```
 
@@ -66,4 +67,4 @@ adb logcat -s SlotRemind                             # 앱 로그(태그 SlotRem
 
 ## 현재 상태 (자세한 건 README.md)
 
-2026-10-09: 1단계 골격(`step1-scaffold`, PR #1 머지) — 패키지 `com.slotremind.app`, 카탈로그, 스펙·픽스처 동기화, 클라이언트 스파이크 → (b) 손 모델 + Retrofit, 테마·탭 4개, CI. 2026-10-09: **2단계 축자 번역 완료**(`step2-core`, §11-2) — `strings_shared.xml`(en·ko·fr, `sync-strings.py`), `model/` 전부, `text/`의 `Strings`·`Formatters` 인터페이스, `features/<화면>/` 순수 함수 전부, JVM 테스트 246개(픽스처 40개 계약 테스트 포함; 대응표는 README). UI는 아직 1단계의 빈 탭. 다음은 **3단계 의역(`step3-stores`)** — `docs/app-android.md` §11-3: 스토어·`AuthInterceptor`·Retrofit·`Strings`/`Formatters`의 Android 구현·가짜 서버·로그인 화면. iOS는 §11 1~6단계(푸시까지)가 머지돼 동작 명세가 고정돼 있다. 서버는 운영 중이고 FCM 키는 아직 없다(5단계 때).
+2026-10-09: 1단계 골격(`step1-scaffold`, PR #1 머지) — 패키지 `com.slotremind.app`, 카탈로그, 스펙·픽스처 동기화, 클라이언트 스파이크 → (b) 손 모델 + Retrofit, 테마·탭 4개, CI. 2026-10-09: **2단계 축자 번역 완료**(`step2-core`, §11-2) — `strings_shared.xml`(en·ko·fr, `sync-strings.py`), `model/` 전부, `text/`의 `Strings`·`Formatters` 인터페이스, `features/<화면>/` 순수 함수 전부, JVM 테스트 246개(픽스처 40개 계약 테스트 포함; 대응표는 README). 2026-10-10: **3단계 의역 완료**(`step3-stores`, §11-3) — `api/`(Retrofit·`AuthInterceptor`·`ApiResult`), `services/` 스토어 전부 + `SyncCoordinator` + `AppDependencies`(Application 소유, `LocalDependencies`), `MainActivity`의 Custom Tabs 왕복(`SessionVault`의 왕복 표식으로 프로세스 종료를 넘긴다), `AndroidStrings`/`AndroidFormatters`, Debug 가짜 서버(`src/debug`, OkHttp 인터셉터), 로그인 화면과 설정의 계정·정보 절, 스모크·`FormattersIcuTest`는 에뮬레이터에서 통과. S25 운영 서버 확인은 사용자 몫(README "실제 로그인 확인"). 다음은 **4단계 번안(`step4a-week`)** — §11-4. iOS는 §11 1~6단계(푸시까지)가 머지돼 동작 명세가 고정돼 있다. 서버는 운영 중이고 FCM 키는 아직 없다(5단계 때).
