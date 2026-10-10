@@ -5,7 +5,10 @@
     <!-- No backup, no transfer (docs/app-android.md §2): allowBackup and fullBackupContent say it below Android 12,
          the rules file on 12 and up. Predictive back is on (§3.3). tools:targetApi: the 12+/13+ attributes are
          read on those versions only, by design. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
+        android:name=".SlotRemindApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
@@ -16,15 +19,28 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.SlotRemind"
         tools:targetApi="tiramisu">
+        <!-- singleTask: the slotreminder://auth redirect of the login's Custom Tab comes back to this instance as a
+             new intent, on top of which the tab is cleared (docs/app-android.md §2, §5.1). -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.SlotRemind"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="auth"
+                    android:scheme="slotreminder" />
             </intent-filter>
         </activity>
     </application>
