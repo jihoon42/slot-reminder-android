@@ -38,6 +38,26 @@ PR #2 본문 원문. 본문에 붙여 넣을 때 글자가 빠진 자리는 `[�
 8. NotificationHistoryStore: `loadMore()`는 첫 페이지가 `loaded`이고 다음 페이지가 안 가 있을 때만; `sessionExpired`는 `loadMoreFailure`에 남기지 않는다. FeedStore: 목록은 (`created_at`, `id`) 순.
 9. 심사용 로그인(`DemoLoginView`): 코드는 trim, 빈 코드·진행 중은 버튼 비활성, 진행 중엔 닫히지 않고, 실패 문구는 시트 안에. 설정의 계정 절은 이름·캠퍼스가 없으면 그 행을 뺀다.
 
+## 4a 번안 — `step4a-week` PR (2026-10-11), 명세 §4·§7과 design.md §5에 없던 것
+
+Swift(`WeekView`·`WeekGrid`·`DayColumn`·`WeekStatusBar`·`ItemDetailSheet`)에서 읽어 옮긴 그리기 규칙. 치수는 `WeekGridMetrics`(2단계)에 이미 있었고, 아래는 뷰 코드에만 있던 것이다.
+
+1. 주 전환 방향: 목표 월요일이 보고 있는 월요일보다 뒤면 끝(trailing)에서, 앞이면 처음에서 들어온다 — 화살표·스와이프·"오늘"·알림 경로 모두 같은 규칙. 머리글·종일 띠·블록만 움직이고 시간 축·눈금선은 고정.
+2. 스와이프는 `DragGesture(minimumDistance: 20)`의 **끝**에서만 판정하고 세로 스크롤과 동시에 산다(`simultaneousGesture`); 중간값으로는 아무것도 하지 않는다.
+3. 블록 글자: 1줄은 semibold, 2줄은 regular; 보조 줄이 없으면 제목이 `lines`줄까지(`titleLines = subtitle == nil ? lines : 1`); 좁은 lane(`clipsText`)은 한 줄로 가장자리에서 자른다(`fixedSize(horizontal: true)` + `lineLimit(1)`); 글자 상자는 블록 폭 − 2·3pt에 `clipped()`.
+4. 슬롯 창은 시스템 배경을 먼저 불투명하게 채운 뒤 8% 틴트와 점선(4·2)을 **안쪽**(`strokeBorder`)에 그린다; 일정 테두리 1.5pt도 안쪽. 자정에서 잘린 쪽 모서리는 0.
+5. 충돌 배지: 블록 우상단에서 (overhang, −4pt) 오프셋, 흰 느낌표, VoiceOver에서는 숨기고 블록 라벨의 ", conflict"가 대신한다.
+6. 현재 시각 선은 선 두께의 절반을 위로 올려 분 위치에 중심을 맞추고 점(6pt)은 열 왼쪽 가장자리 중심에; 머리글의 오늘 원은 `isHeader + isSelected`.
+7. 시 라벨은 거터 오른쪽 끝에서 6pt(= 2·블록 패딩) 안쪽에 trailing 정렬, 수직 중심 = 시각선; 15분 눈금 4pt는 거터 가장자리; 열 사이 선과 시간선은 1px 헤어라인(`separator` 색).
+8. 종일 칩: 20pt 행 안에 18pt 칩(모서리 4pt, 안쪽 여백 3pt, 열 간격 1pt), 글자 `caption2` primary, 채움 = `classColor ?? blockClassDefault`; 첫 줄 칩의 터치 목표는 머리글 위로 24pt 늘려 44pt; `+n`은 버튼이 아니고 VoiceOver 문구만.
+9. 상태 줄은 빈 문구일 때도 공백 한 글자를 그려 높이를 지키고(`lineLimit 1`, `minimumScaleFactor 0.8`), 오프라인일 때만 앞에 `wifi.slash`; VoiceOver에선 빈 줄을 숨긴다.
+10. 배너: `secondarySystemBackground` 위에 심볼·문구·실패 한 줄(`exclamationmark.triangle` `ConflictBadge` 색)·버튼 행(`controlSize(.small)`); 진행 중엔 버튼 전체 `disabled` + `ProgressView`. 배너가 바뀌면 진행·실패 상태를 지운다(`onChange(of: status.banner)`).
+11. 재로그인 버튼: 호출 전 `isBusy`, 결과가 `.failed`면 그 문구를 배너에, `.cancelled`·`.switchedAccount`는 아무것도, `.renewed`는 `AgendaStore.refresh(.relogin)`(Android는 `SyncCoordinator`가 받는다).
+12. 시간대 전환: 확인 창 제목 "Switch to {device}?", 본문 "Your weekly events, quiet hours and daily summary will follow {device} time.", 버튼 "Switch"; 성공하면 배너가 사라지고(미스매치 해소) 실패하면 `WeekStatusText.timeZoneFailure`를 배너에.
+13. 주 이동 때 그 주가 기본 4주 밖이면 `.navigation` 로드(`task(id: weekStart)`); 당겨서 새로고침은 기본 4주 + (기기 시간대가 스토어 시간대와 같고 4주 밖이면) 보고 있는 주를 `.pullToRefresh`로. 스토어의 시간대가 바뀌면 보고 있는 주를 이번 주로 되돌린다.
+14. 상세 시트 요약: 종류 심볼(42 항목은 Accent, 그 밖은 secondary)·제목 `title2 semibold`·시각 `headline`·길이 `subheadline` secondary(평가는 "{길이} · {역할}")·충돌 수(`exclamationmark.triangle` `ConflictBadge` 색) — 한 접근성 요소로 합친다. 평가 행: 팀(이름이 비면 뺀다)·평가자면 "Members" = 피평가자 로그인을 좁은 목록으로(비면 뺀다)·피평가자면 "Evaluator" = `corrector_login` 또는 "Hidden"·상태·충돌 섹션·프로젝트 링크(슬러그가 없으면 뺀다). 슬롯 창: "Slots" = `chunks`·충돌·슬롯 페이지 링크·각주 한 줄. 수업·일정: 장소·메모(빈 문자열은 뺀다).
+15. 빈 주 문구는 격자 위에 `footnote` secondary 가운데, 터치를 막지 않는다; 첫 로드 중은 `ProgressView`.
+
 ## iOS에 되돌릴 후보 — `app-android.md` §12-13 (3단계, 2026-10-11)
 
 각각 작은 iOS PR 하나.
