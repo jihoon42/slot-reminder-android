@@ -3,6 +3,7 @@ package com.slotremind.app.api
 import com.slotremind.app.model.ApiError
 import com.slotremind.app.model.ApiFailure
 import java.net.HttpURLConnection
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.SerializationException
 import retrofit2.Response
 
@@ -35,7 +36,7 @@ fun <T> ApiResult<T>.getOrThrow(): T = when (this) {
  * without one (204, or a body the call did not want) is [ApiResult.Success] of `Unit` for [apiCallNoBody] and a
  * failure here; any other status is read as the server's `Error` when it carries one, else by the status alone;
  * what the call threw is classified by [ApiFailure.from] — the interceptor's expired session, no connection, a body
- * that could not be read.
+ * that could not be read. A cancellation is not a failure: it goes on up, as it must.
  */
 suspend fun <T : Any> apiCall(call: suspend () -> Response<T>): ApiResult<T> =
     try {
@@ -46,6 +47,8 @@ suspend fun <T : Any> apiCall(call: suspend () -> Response<T>): ApiResult<T> =
             body != null -> ApiResult.Success(body, response.code())
             else -> ApiResult.Failure(ApiFailure.unexpected(response.code()))
         }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (thrown: Exception) {
         ApiResult.Failure(ApiFailure.from(thrown))
     }
@@ -55,6 +58,8 @@ suspend fun apiCallNoBody(call: suspend () -> Response<Unit>): ApiResult<Unit> =
     try {
         val response = call()
         if (response.isSuccessful) ApiResult.Success(Unit, response.code()) else ApiResult.Failure(failure(response))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (thrown: Exception) {
         ApiResult.Failure(ApiFailure.from(thrown))
     }

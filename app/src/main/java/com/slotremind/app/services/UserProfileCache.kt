@@ -27,8 +27,18 @@ class UserProfileCache(private val store: DataStore<Preferences>) {
             }
         }
 
-    /** The one read at start-up, before anything is drawn (`AppDependencies`); a small file, read once. */
-    fun loadBlocking(): User? = runBlocking { load() }
+    /**
+     * The one read at start-up, before anything is drawn (`AppDependencies`): the profile when the vault restored a
+     * session, and nothing — the stale profile gone — when it did not (docs/app-ios.md §5.1). A small file, once.
+     */
+    fun restoreBlocking(restored: SessionVault.Restored): User? = runBlocking {
+        if (restored is SessionVault.Restored.Active) {
+            load()
+        } else {
+            save(null)
+            null
+        }
+    }
 
     suspend fun save(user: User?) {
         store.edit { preferences ->

@@ -49,9 +49,15 @@ class UserProfileCacheTest {
     }
 
     @Test
-    fun readsBlockingOnceAtStartUp() = runTest {
+    fun restoresTheProfileBlockingWhenTheVaultHasASessionAndForgetsItWhenItHasNot() = runTest {
         val cache = cache()
-        cache.save(Fixtures.decode<User>("me"))
-        assertEquals("student", cache.loadBlocking()?.login)
+        val user: User = Fixtures.decode("me")
+        cache.save(user)
+        assertEquals(user, cache.restoreBlocking(SessionVault.Restored.Active(user.createdAt)))
+        assertNull(cache.restoreBlocking(SessionVault.Restored.Expired))
+        assertNull("the stale profile is gone", cache.load())
+        cache.save(user)
+        assertNull(cache.restoreBlocking(SessionVault.Restored.None))
+        assertNull(cache.load())
     }
 }
