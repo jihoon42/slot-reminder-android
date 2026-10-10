@@ -2,6 +2,9 @@ package com.slotremind.app
 
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -48,23 +51,20 @@ class SmokeTest {
         compose.onNodeWithTag("reviewerAccessCode").performTextInput("review-code")
         compose.onNodeWithTag("reviewer.logIn").performClick()
 
-        compose.waitUntil(10_000) { compose.onAllNodesWithTextCount("Upcoming") > 0 }
+        compose.waitUntil(10_000) { compose.onAllNodes(tab("Upcoming")).fetchSemanticsNodes().isNotEmpty() }
         for (label in listOf("Week", "Upcoming", "Timetable", "Settings")) {
-            compose.onNodeWithText(label).assertIsDisplayed()
+            compose.onNode(tab(label)).assertIsDisplayed()
         }
 
-        compose.onNodeWithText("Settings").performClick()
+        compose.onNode(tab("Settings")).performClick()
         compose.onNodeWithTag("settings.login").assertIsDisplayed()
         compose.onNodeWithText("demo").assertIsDisplayed()
         compose.onNodeWithTag("settings.logOut").performClick()
 
-        compose.waitUntil(10_000) { compose.onAllNodesWithTagCount("login.with42") > 0 }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("login.with42")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("login.with42").assertIsDisplayed()
     }
+
+    /** A tab of the bottom bar: the selectable item with that label (a screen may show the same word as its title). */
+    private fun tab(label: String) = hasText(label) and isSelectable()
 }
-
-private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTextCount(text: String): Int =
-    onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().size
-
-private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTagCount(tag: String): Int =
-    onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size

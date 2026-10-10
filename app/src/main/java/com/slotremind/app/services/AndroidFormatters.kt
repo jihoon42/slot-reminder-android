@@ -66,12 +66,14 @@ class AndroidFormatters(override val locale: Locale, private val is24Hour: Boole
     }
 
     /**
-     * "A, B, C" where the platform can say so (Android 13+: the units style); "A, B, and C" before that, the one
-     * list ICU exposes there.
+     * "A, B, C": the `and` list at its narrow width — iOS's `.list(type: .and, width: .narrow)` over the same ICU
+     * data, no conjunction in en, ko or fr. Android 13+ exposes that width; before it the one list ICU exposes is
+     * the wide "A, B, and C" (app-android.md §12-14). Not the units list: narrow, it drops the commas too in
+     * English ("1 day 1 hr 15 min").
      */
     override fun list(items: List<String>): String {
         val formatter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ListFormatter.getInstance(locale, ListFormatter.Type.UNITS, ListFormatter.Width.NARROW)
+            ListFormatter.getInstance(locale, ListFormatter.Type.AND, ListFormatter.Width.NARROW)
         } else {
             ListFormatter.getInstance(locale)
         }
