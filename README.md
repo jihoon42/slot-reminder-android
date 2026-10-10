@@ -6,6 +6,7 @@
 |---|---|
 | `docs/app-android.md` | 이식 규칙과 Android 쪽 결정 — 결정, 관습 표(무엇을 지키고 무엇을 바꾸나), 화면 구성, 흐름, 격자, 다국어, 용어집, 테스트·CI, 구현 순서, 열린 문제 |
 | `../ios/docs/app-ios.md` · `../ios/docs/design.md` | 두 앱의 동작 명세와 디자인 규칙. 이 저장소는 그 명세를 따른다 |
+| `docs/port-notes.md` | Swift에서 찾은 답(명세가 침묵한 것)과 iOS에 되돌릴 후보 — iOS 세션이 읽는 인수인계(`docs/app-android.md` §0·§12-13) |
 | `CLAUDE.md` | Claude Code 세션용 작업 지침(규칙, 명령, 코드 관례) |
 | `app/` | 앱 모듈. 소스는 `app/src/main/java/com/slotremind/app/`(`api`·`model`·`text`(`Strings`·`Formatters` 인터페이스)·`services`·`features/<화면>`·`ui/theme`·`push`), Debug 전용 가짜 서버는 `app/src/debug/`, JVM 테스트는 `app/src/test/`(픽스처는 `resources/fixtures/`, iOS에서 복사; 테스트 대역은 `support/`), 스모크는 `app/src/androidTest/` |
 | `api/` | 서버 스펙 사본(`openapi.yaml`, 원본 서버 커밋은 `openapi.commit`) — `scripts/sync-spec.sh` |

@@ -5,7 +5,7 @@
 ## 0. 이 문서를 읽는 법
 
 - `app-ios.md` §4(화면)·§5(흐름)·§6(데이터 계층)·§7(격자)·§8(다국어)·§12(열린 문제)는 **두 앱의 동작 명세**다. Android 코드가 그와 다르게 동작하면 버그다. 예외는 §3.2 관습 표가 "바꾼다"고 적은 것뿐이다.
-- **번역의 원문은 명세 + 테스트 + 픽스처이고, Swift 코드가 아니다.** Swift에는 iOS에서만 필요했던 우회가 있다 — 소수점 초 관대 디코더(`DateTranscoder`), 테스트의 ICU 공백 정규화, 툴바 제목 70% 축소, `UIDatePicker` 래퍼, `UIPasteboard`, 자체 `LocalDate` 타입. 이런 것은 옮기지 않는다. 명세가 침묵할 때만 Swift를 읽고, 그 답을 `app-ios.md`에 적어 넣어 명세가 플랫폼 중립이 되게 한다.
+- **번역의 원문은 명세 + 테스트 + 픽스처이고, Swift 코드가 아니다.** Swift에는 iOS에서만 필요했던 우회가 있다 — 소수점 초 관대 디코더(`DateTranscoder`), 테스트의 ICU 공백 정규화, 툴바 제목 70% 축소, `UIDatePicker` 래퍼, `UIPasteboard`, 자체 `LocalDate` 타입. 이런 것은 옮기지 않는다. 명세가 침묵할 때만 Swift를 읽고, 그 답을 `app-ios.md`에 적어 넣어 명세가 플랫폼 중립이 되게 한다(iOS 쪽이 옮기기 전까지 `docs/port-notes.md`에 모은다).
 - 공통 동작을 바꿀 때는 `app-ios.md`를 먼저 고치고 두 앱이 따른다. 두 저장소의 모든 PR 본문에 한 줄을 둔다: "다른 플랫폼: 이식 필요 / 해당 없음".
 - 이식 단위는 **층**이다(§11): 순수 논리 → 스토어 → 화면 → 푸시. iOS가 화면 단위로 간 것은 명세를 써 가며 만들었기 때문이고, Android는 명세가 있으니 층 단위가 더 싸다.
 
@@ -178,7 +178,7 @@ iOS `RootView`가 하던 일을 뷰 없이 **`SyncCoordinator`**(`services/`)가
 - 상태는 스토어마다 **`State` data class 하나**를 `MutableStateFlow`(외부엔 `StateFlow<State>`)로 — iOS의 필드들이 `State`의 속성이고(`weeks`·`syncState`·`lastRefresh`…), 한 번의 `update { copy(…) }`로 원자적으로 바뀐다(3단계 결정). 변경은 `Dispatchers.Main.immediate`의 코루틴에서만. 화면은 `collectAsStateWithLifecycle`.
 - iOS `Task`는 `AppDependencies.scope`(`SupervisorJob() + Dispatchers.Main.immediate`)의 `launch`. **`generation`으로 늦게 온 답을 버리는 규칙은 그대로**(Job 취소로 바꾸는 것도 검토했지만, 로그아웃 뒤 돌아온 쓰기가 `SessionExpired`를 돌려주는 계약과 테스트 대응이 흐려져 두었다). `AgendaStore.load`는 `Mutex`로 직렬이고, `generation`은 **호출 시점**에 읽어 두므로 `reset()` 전에 줄 서 있던 로드는 차례가 와도 아무것도 하지 않는다(iOS는 시작 시점에 읽어 옛 사용자의 로드가 새 사용자 아래 잠깐 실행될 수 있다 — §12-13).
 - `AgendaCache`(iOS actor)는 `Mutex` + `Dispatchers.IO`. 파일 배치·범위 불일치 미스·깨진 파일 삭제·±8주 정리는 그대로. 내용은 `Agenda`를 `ApiJson`으로(ISO 인스턴트, 나노초까지 정확).
-- `SettingsStore`의 0.5초 묶음은 `delay(500)` 잡을 취소·재예약으로. `flush()`는 예약 잡을 취소하지 않고 바로 `save()`한다 — 이미 보내는 중인 저장의 답을 잃지 않게(취소하면 PUT의 답이 버려지고 그 변경이 화면에 남는다); 늦게 깬 예약 잡은 보낼 게 없어 그냥 끝난다.
+- `SettingsStore`의 0.5초 묶음은 `delay(500)` 잡을 취소·재예약으로. `flush()`는 예약 잡을 취소하지 않고 바로 `save()`한다 — Kotlin은 Job 취소가 진행 중인 PUT에 전파돼 그 답이 버려지고 그 변경이 화면에 남는다(Android 메모: iOS의 `flush()`는 취소하지만 `save()`가 비구조 `Task`라 취소가 PUT에 닿지 않아 같은 문제가 없다); 늦게 깬 예약 잡은 보낼 게 없어 그냥 끝난다.
 - `TimetableStore`·`EventStore`의 "뒤에서 도는 아젠다 재로드"는 `agendaReload: Job`으로(화면은 기다리지 않고 테스트는 `join`).
 - 네트워크·파일은 `services/`의 `suspend` 함수에서만. 화면 코드에 `withContext`가 나오면 잘못된 것이다. Retrofit 인터페이스는 `api/SlotRemindApi`(함수 이름 = operationId 35개, `security: []`는 `@NoAuth`), 응답→`ApiResult`/`ApiFailure` 변환은 `api/ApiResult.kt`의 `apiCall`·`apiCallNoBody` 한 곳(2xx 바디 = 값, 그 밖은 `Error` 바디 또는 상태만으로; 503은 어디서든 `ServiceUnavailable`).
 - 모델: 생성 타입이든 손으로 쓴 타입이든 화면은 `model/`의 타입만 본다. (a)면 `api.X.toModel()` 변환이 있고 (b)면 `model/`이 곧 직렬화 타입이다.
@@ -284,7 +284,7 @@ iOS `RootView`가 하던 일을 뷰 없이 **`SyncCoordinator`**(`services/`)가
 10. **데모 계정의 계정 삭제** — `app-ios.md` §12-10과 같은 결정을 기다린다. Play 심사도 로그인 앱엔 심사용 계정을 요구하므로 데모 로그인은 그대로 쓴다.
 11. **프로세스 종료와 편집기** — `rememberSaveable`로 초안을 지키는 범위(수업·일정·세트 편집기)와 복원 뒤 서버 오류 상태의 처리는 4c에서 정한다.
 12. **`targetSdk 37`** — Play 요구치(제출 시점의 최신 target)를 넘는지 7단계에서 확인.
-13. **iOS에 되돌릴 것(3단계에서 본 것, "이식 필요" 후보)** — ① `SessionStore.refresh()`의 늦은 `getMe` 답이 로그아웃·계정 전환 뒤 상태를 덮는다(Android는 가드를 두었다, §5.1) ② `AgendaStore`의 줄 서 있던 로드가 `reset()` 뒤에 옛 사용자의 주를 잠깐 로드할 수 있다(Android는 `generation`을 호출 시점에 읽는다, §6) ③ `SettingsStore.flush()`가 진행 중인 저장을 취소해 그 답을 잃을 수 있다(§6) ④ signedOut일 때 `onOpenURL`의 `slotreminder://auth?code=`를 누구의 것이든 받는다(Android는 시작한 왕복이 있을 때만, §5.1) ⑤ `exchangeLoginCode`의 503은 `unexpectedResponse(503)`로, 다른 곳의 503은 `serviceUnavailable`로 나온다(Android는 한 곳에서 `ServiceUnavailable`). 각각 작은 iOS PR 하나.
+13. **iOS에 되돌릴 것(3단계에서 본 것, "이식 필요" 후보; `docs/port-notes.md`에도)** — ① `SessionStore.refresh()`의 늦은 `getMe` 답이 로그아웃·계정 전환 뒤 상태를 덮는다(Android는 가드를 두었다, §5.1) ② `AgendaStore`의 줄 서 있던 로드가 `reset()` 뒤에 옛 사용자의 주를 잠깐 로드할 수 있다(Android는 `generation`을 호출 시점에 읽는다, §6) ③ signedOut일 때 `onOpenURL`의 `slotreminder://auth?code=`를 누구의 것이든 받는다(Android는 시작한 왕복이 있을 때만, §5.1) ④ iOS는 `.undocumented` 분기 17곳(`SessionStore`의 exchange·demoLogin·updateTimeZone·getMe, `TimetableStore`, `EventStore`, `AgendaStore`)이 `APIFailure.unexpected` 헬퍼를 거치지 않아 503이 `unexpectedResponse(503)`로 나온다(`app-ios.md` §5.5 "한 곳에서 가른다"와 어긋남; Android는 `apiCall` 한 곳에서 `ServiceUnavailable`) — 헬퍼로 통일하는 iOS PR. 각각 작은 iOS PR 하나. 2026-10-11: `SettingsStore.flush()` 항목은 뺐다 — iOS의 `save()`는 비구조 `Task`라 취소가 진행 중인 PUT에 닿지 않는다(§6의 Android 메모).
 14. **`ListFormatter`의 "and"** — `Formatters.list`의 "A, B, C"(iOS `.list(type: .and, width: .narrow)`: 접속사 없는 좁은 폭)는 ICU `ListFormatter`의 `Type.AND`·`Width.NARROW`가 공개된 Android 13+에서만; 12 이하는 `ListFormatter.getInstance(locale)`의 "A, B, and C"다. `Type.UNITS`는 쓰지 않는다 — 좁은 폭의 영어는 쉼표까지 빼 "1 day 1 hr 15 min"이 된다(3단계 에뮬레이터에서 본 것). 설정의 리드 요약·피드의 포함 항목에 보인다. 6단계의 API 26 에뮬레이터에서 보고 거슬리면 그때 결정.
 15. **상대 시각의 상한** — `DateUtils.getRelativeTimeSpanString`은 일주일 넘은 차이를 "2 weeks ago"가 아니라 날짜("Oct 1")로 쓴다(iOS `RelativeFormatStyle`과 다름). 상태 줄 "Updated …"에 일주일 넘은 동기화가 보일 일은 드물어 둔다; 바꾼다면 `android.icu.text.RelativeDateTimeFormatter`.
 16. **"Not configured" 화면 없음** — `API_BASE_URL`은 `BuildConfig` 상수라 잘못되면 `AppConfiguration.parseApiBaseUrl`이 앱 시작에서 던진다(빌드 버그가 즉시 드러남). iOS의 `ContentUnavailableView` 대응은 두지 않았다; 생성된 `not_configured` 문자열은 쓰이지 않는다.
