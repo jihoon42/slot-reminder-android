@@ -7,7 +7,7 @@ import java.util.Locale
 /**
  * Dates, times, durations and lists as the platform writes them (docs/app-android.md §2, §9): what iOS does with
  * `FormatStyle`. Android's are ICU (`android.icu.text.DateIntervalFormat`, `DateFormat.getInstanceForSkeleton`,
- * `MeasureFormat`, `ListFormatter`) and `DateUtils.getRelativeTimeSpanString`, none of which run in a plain JVM —
+ * `MeasureFormat`, `ListFormatter`, `RelativeDateTimeFormatter`), none of which run in a plain JVM —
  * so the pure functions take one of these, the app passes the Android one (step 3, `services/`) and the tests a
  * `java.time` one for en-US. Nothing here is put together by hand (app-ios.md §5.4).
  */
@@ -24,7 +24,10 @@ interface Formatters {
      */
     fun interval(skeleton: String, from: Instant, to: Instant, zone: ZoneId): String
 
-    /** "2 minutes ago", "yesterday": `instant` as seen from `now`, in whole units named by the calendar. */
+    /**
+     * "2 minutes ago", "in 3 hours", "tomorrow", "next week": `instant` as seen from `now`, in the one whole unit
+     * [RelativeSpan] picks, named by the calendar where it has a name for it. Lower case: it is said inside a line.
+     */
     fun relative(instant: Instant, now: Instant): String
 
     /** "1 hr, 30 min", "2 days", "15 minutes": a length of time in the units allowed, at the width asked for. */
@@ -54,6 +57,9 @@ object Skeletons {
 
     /** "Mon": a column header. */
     const val WEEKDAY_SHORT = "EEE"
+
+    /** "Wednesday, Oct 14": a day of the Upcoming list. */
+    const val WEEKDAY_WIDE_MONTH_DAY = "EEEEMMMd"
 
     /** "Monday, October 5": how a column header is read out. */
     const val WEEKDAY_MONTH_DAY_WIDE = "EEEEMMMMd"
