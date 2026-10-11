@@ -1,5 +1,8 @@
+@file:UseSerializers(LocalDateSerializer::class)
+
 package com.slotremind.app.features.timetable
 
+import com.slotremind.app.api.LocalDateSerializer
 import com.slotremind.app.model.CellTime
 import com.slotremind.app.model.TimeRules
 import com.slotremind.app.model.Timetable
@@ -10,6 +13,8 @@ import com.slotremind.app.model.TimetableItemInput
 import com.slotremind.app.ui.theme.Palette
 import com.slotremind.app.ui.theme.paletteIndex
 import java.time.LocalDate
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 
 /** The quarter hours a cell's times move in, and what a stored minute becomes in the picker. */
 object QuarterHour {
@@ -35,8 +40,10 @@ object QuarterHour {
 /**
  * A class while the editor has it (docs/app-ios.md §4): what the fields hold as they are typed, the cells with a
  * location each, and what all of it comes to when it is sent. A value: each edit gives a new draft (`copy`, [addCell],
- * [removeCell]), for a `MutableState`.
+ * [removeCell]), for a `MutableState`; serializable, so that `rememberSaveable` keeps it across a process death
+ * (app-android.md §3.3).
  */
+@Serializable
 data class TimetableItemDraft(
     val title: String,
     val memo: String,
@@ -44,6 +51,7 @@ data class TimetableItemDraft(
     val cells: List<Cell>,
     private val nextCellId: Int,
 ) {
+    @Serializable
     data class Cell(
         /** The cell's identity while the editor is open; not the server's id. */
         val id: Int,
@@ -192,6 +200,7 @@ data class TimetableItemDraft(
 }
 
 /** A timetable set while its sheet has it: the name as typed and the two days of its period. */
+@Serializable
 data class TimetableSetDraft(
     val name: String,
     val validFrom: LocalDate,
@@ -199,6 +208,9 @@ data class TimetableSetDraft(
 ) {
     val input: TimetableInput
         get() = TimetableInput(name = TimetableItemDraft.trimmed(name) ?: "", validFrom = validFrom, validTo = validTo)
+
+    /** Moves the first day, taking the last day along when it would be left behind: a period ends on or after the day it starts. */
+    fun movingFirstDay(to: LocalDate): TimetableSetDraft = copy(validFrom = to, validTo = if (validTo < to) to else validTo)
 
     /**
      * What can be told is wrong before the server is asked: no name, a name too long, a period that ends before it

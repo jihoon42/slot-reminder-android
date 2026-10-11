@@ -32,6 +32,43 @@ class EventDraftTest {
     /** What the server checks of an all-day bound (iOS `FakeEventServer.isMidnight`). */
     private fun isMidnight(instant: Instant, zone: ZoneId): Boolean = TimeRules.startOfDay(instant, zone) == instant
 
+    // The pickers (Android: a day and a time of day are picked one at a time — app-android.md §3.2)
+
+    @Test
+    fun theStartsDayOrTimeMovesTheWholeEvent() {
+        val draft = EventDraft.newFrom(october(7, 10, 15), Zones.seoul)
+        val nextDay = draft.settingStartDay(octoberDay(9), Zones.seoul)
+        assertEquals(october(9, 10, 15), nextDay.start)
+        assertEquals("the end follows", october(9, 11, 15), nextDay.end)
+        val later = draft.settingStartMinute(23 * 60 + 30, Zones.seoul)
+        assertEquals(october(7, 23, 30), later.start)
+        assertEquals("past midnight", october(8, 0, 30), later.end)
+        assertEquals("03:15 in Paris: the day and the time are the device's zone's", october(7, 23, 30, zone = Zones.paris), draft.settingStartMinute(23 * 60 + 30, Zones.paris).start)
+    }
+
+    @Test
+    fun theEndsDayOrTimeMovesTheEndAloneAndNeverToWithinAMinuteOfTheStart() {
+        val draft = EventDraft.newFrom(october(7, 10, 15), Zones.seoul)
+        val longer = draft.settingEndMinute(13 * 60, Zones.seoul)
+        assertEquals(october(7, 10, 15), longer.start)
+        assertEquals(october(7, 13), longer.end)
+        assertEquals(october(9, 11, 15), draft.settingEndDay(octoberDay(9), Zones.seoul).end)
+        // What the iOS picker's lower bound does: a time at or before the start becomes the minute after it.
+        assertEquals(october(7, 10, 16), draft.settingEndMinute(9 * 60, Zones.seoul).end)
+        assertEquals(october(7, 10, 16), draft.settingEndMinute(10 * 60 + 15, Zones.seoul).end)
+        assertEquals(october(7, 10, 16), draft.settingEndDay(octoberDay(5), Zones.seoul).end)
+        assertTrue(draft.settingEndMinute(9 * 60, Zones.seoul).localErrors.time.isEmpty())
+    }
+
+    @Test
+    fun anAllDayEventsLastDayIsNeverBeforeItsFirst() {
+        val draft = EventDraft.newFrom(october(7, 10, 15), Zones.seoul).settingAllDay(true, Zones.seoul)
+        assertEquals(octoberDay(9), draft.movingLastDay(octoberDay(9)).lastDay)
+        assertEquals(octoberDay(7), draft.movingLastDay(octoberDay(5)).lastDay)
+        val moved = draft.movingLastDay(octoberDay(9)).movingFirstDay(octoberDay(12))
+        assertEquals(octoberDay(12), moved.lastDay)
+    }
+
     // New and existing events
 
     @Test

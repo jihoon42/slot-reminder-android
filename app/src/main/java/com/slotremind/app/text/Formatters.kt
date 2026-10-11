@@ -81,4 +81,10 @@ object Skeletons {
 
     /** "4:30 PM": a time of the day on its own. */
     const val TIME = "jmm"
+
+    /** "4 PM", "16": an hour of the day on its own. */
+    const val HOUR = "j"
+
+    /** "Oct 11, 2026": a day on the button of its picker (the same fields as a period's). */
+    const val DAY = YEAR_MONTH_DAY
 }

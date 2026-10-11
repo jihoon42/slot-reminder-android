@@ -65,6 +65,17 @@ object TimetableText {
         return strings.get(R.string.from_to, from, to)
     }
 
+    /** "9:00 AM": a cell's start or end on the button of its picker. 24:00, the end of the day, reads as midnight. */
+    fun time(minute: Int, formatters: Formatters): String =
+        formatters.date(Skeletons.TIME, instant(1, minute % TimeRules.MINUTES_PER_DAY), utc)
+
+    /** "9 AM", "13": an hour of the day in the picker's menu, the way the locale and the 24-hour switch count hours. */
+    fun hourName(hour: Int, formatters: Formatters): String =
+        formatters.date(Skeletons.HOUR, instant(1, hour % HOURS_PER_DAY * MINUTES_PER_HOUR), utc)
+
+    private const val HOURS_PER_DAY = 24
+    private const val MINUTES_PER_HOUR = 60
+
     /** A moment of the reference week at `minute` of the ISO `weekday`, in UTC. */
     private fun instant(weekday: Int, minute: Int): Instant =
         referenceMonday.plusSeconds(((weekday - 1) * TimeRules.MINUTES_PER_DAY + minute) * 60L)
