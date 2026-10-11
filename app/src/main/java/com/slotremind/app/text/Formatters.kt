@@ -58,6 +58,9 @@ object Skeletons {
     /** "Mon": a column header. */
     const val WEEKDAY_SHORT = "EEE"
 
+    /** "Wednesday, Oct 14": a day of the Upcoming list. */
+    const val WEEKDAY_WIDE_MONTH_DAY = "EEEEMMMd"
+
     /** "Monday, October 5": how a column header is read out. */
     const val WEEKDAY_MONTH_DAY_WIDE = "EEEEMMMMd"
 

@@ -25,6 +25,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.slotremind.app.features.settings.SettingsScreen
+import com.slotremind.app.features.upcoming.UpcomingScreen
 import com.slotremind.app.features.week.WeekScreen
 import com.slotremind.app.ui.theme.AppIcons
 import kotlinx.serialization.Serializable
@@ -54,9 +55,9 @@ private enum class TabItem(val route: Tab, @param:StringRes val label: Int, val 
 
 /**
  * The four tabs — Week · Upcoming · Timetable · Settings — in a bottom `NavigationBar` with the labels always
- * shown (docs/app-android.md §3.2), each a top-level destination of one `NavHost`. The Week tab (4a) and the
- * Settings tab's step-3 sections are in; the other screens arrive with steps 4b–4d and until then each tab shows
- * its name.
+ * shown (docs/app-android.md §3.2), each a top-level destination of one `NavHost`. The Week tab (4a), the
+ * Upcoming tab (4b) and the Settings tab's step-3 sections are in; the Timetable tab arrives with step 4c and
+ * until then shows its name.
  */
 @Composable
 fun MainTabView() {
@@ -94,7 +95,7 @@ fun MainTabView() {
             modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
             composable<Tab.Week> { WeekScreen() }
-            composable<Tab.Upcoming> { TabPlaceholder(R.string.upcoming) }
+            composable<Tab.Upcoming> { UpcomingScreen() }
             composable<Tab.Timetable> { TabPlaceholder(R.string.timetable) }
             composable<Tab.Settings> { SettingsScreen() }
         }

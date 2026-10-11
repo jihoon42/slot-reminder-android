@@ -21,6 +21,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,7 +51,7 @@ import com.slotremind.app.ui.theme.SlotRemindTheme
 import java.time.ZoneId
 
 /**
- * What a block or an all-day chip of the grid, or a row of the Upcoming list (step 4b), opens (docs/app-ios.md
+ * What a block or an all-day chip of the grid, or a row of the Upcoming list, opens (docs/app-ios.md
  * §4, app-android.md §3.2): a summary drawn here — the kind, the title, when and how long, the user's role, how
  * many classes or events it overlaps — over a list with the rest. Closed by the scrim, a swipe or back; no button.
  * Evaluations and slots are 42's and cannot be changed; "Edit" for a class or event comes with the editors (4c).
@@ -79,6 +80,12 @@ fun ItemDetailSheet(item: AgendaItem, zone: ZoneId, onDismiss: () -> Unit) {
         )
     }
 }
+
+/** The item whose sheet is up, as its JSON: what the screen that opened it keeps across a process death. */
+val AgendaItemSaver = Saver<AgendaItem?, String>(
+    save = { it?.let(AgendaItem::toJson) ?: "" },
+    restore = { if (it.isEmpty()) null else AgendaItem.fromJson(it) },
+)
 
 /** The sheet's content as values (design.md §6): the summary, then the rows of the item's kind. */
 @Composable

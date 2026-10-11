@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slotremind.app.R
+import com.slotremind.app.features.detail.AgendaItemSaver
 import com.slotremind.app.features.detail.ItemDetailSheet
 import com.slotremind.app.model.AgendaItem
 import com.slotremind.app.model.ReloginOutcome
@@ -87,7 +88,7 @@ fun WeekScreen() {
 
     var selection by rememberSaveable(stateSaver = WeekSelectionSaver) { mutableStateOf(WeekSelection()) }
     var scrollTrigger by remember { mutableIntStateOf(0) }
-    var selectedItem by rememberSaveable(stateSaver = SelectedItemSaver) { mutableStateOf<AgendaItem?>(null) }
+    var selectedItem by rememberSaveable(stateSaver = AgendaItemSaver) { mutableStateOf<AgendaItem?>(null) }
     var bannerProgress by remember { mutableStateOf(WeekBannerProgress()) }
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -312,10 +313,4 @@ private fun Modifier.weekSwipes(onSwipeWeeks: (Int) -> Unit): Modifier = pointer
 private val WeekSelectionSaver = Saver<WeekSelection, Long>(
     save = { it.pinned?.epochSecond ?: -1L },
     restore = { WeekSelection(pinned = if (it < 0) null else Instant.ofEpochSecond(it)) },
-)
-
-/** The item whose sheet is up, as its JSON. */
-private val SelectedItemSaver = Saver<AgendaItem?, String>(
-    save = { it?.let(AgendaItem::toJson) ?: "" },
-    restore = { if (it.isEmpty()) null else AgendaItem.fromJson(it) },
 )

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -36,7 +37,8 @@ import org.junit.runner.RunWith
  * fake server, so the reviewer login succeeds with any code — login screen → reviewer login → the four tabs → the
  * Week grid shows the fake server's evaluation block (TalkBack label included), the block opens its detail sheet
  * and back closes it, next week's slot window opens the same sheet, the arrows, a swipe and "Today" move the week
- * → Settings shows who is logged in → log out → the login screen. Grows with the steps.
+ * → the Upcoming list shows its open slot and, further down, the evaluation, whose row opens the same sheet →
+ * Settings shows who is logged in → log out → the login screen. Grows with the steps.
  */
 @RunWith(AndroidJUnit4::class)
 class SmokeTest {
@@ -110,6 +112,19 @@ class SmokeTest {
         assertNotEquals(thisWeek, title())
         compose.onNodeWithTag("week.today").performClick()
         compose.waitUntil(5_000) { title() == thisWeek }
+
+        // The Upcoming tab: the open slot, and the evaluation — the list is lazy and the next Philosophers can be a
+        // week away, so it is scrolled to. A row opens the same detail sheet as a block of the grid.
+        compose.onNode(tab("Upcoming")).performClick()
+        val rows = hasTestTagStarting("upcoming.row.")
+        compose.waitUntil(10_000) { compose.onAllNodes(rows and hasText("Open slot")).fetchSemanticsNodes().isNotEmpty() }
+        val evaluationRow = rows and hasText("Philosophers")
+        compose.onNodeWithTag("upcoming.list").performScrollToNode(evaluationRow)
+        compose.onAllNodes(evaluationRow)[0].assert(hasText("Evaluator", substring = true)).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(summary).assert(hasText("Philosophers", substring = true))
+        Espresso.pressBack()
+        compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isEmpty() }
 
         compose.onNode(tab("Settings")).performClick()
         compose.onNodeWithTag("settings.login").assertIsDisplayed()
