@@ -3,7 +3,7 @@ package com.slotremind.app.support
 import com.slotremind.app.text.DurationUnit
 import com.slotremind.app.text.DurationWidth
 import com.slotremind.app.text.Formatters
-import java.time.Duration
+import com.slotremind.app.text.RelativeSpan
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -60,17 +60,16 @@ class JvmFormatters(override val locale: Locale = Locale.US) : Formatters {
     }
 
     override fun relative(instant: Instant, now: Instant): String {
-        val seconds = Duration.between(instant, now).seconds
-        val past = seconds >= 0
-        val magnitude = kotlin.math.abs(seconds)
-        val (count, unit) = when {
-            magnitude < 3600 -> magnitude / 60 to "minute"
-            magnitude < 86_400 -> magnitude / 3600 to "hour"
-            else -> magnitude / 86_400 to "day"
+        val span = RelativeSpan.between(instant, now)
+        val unit = span.unit.name.lowercase().removeSuffix("s")
+        val named = when (span.unit) {
+            RelativeSpan.Unit.DAYS -> if (span.isPast) "yesterday" else "tomorrow"
+            RelativeSpan.Unit.WEEKS, RelativeSpan.Unit.MONTHS, RelativeSpan.Unit.YEARS -> if (span.isPast) "last $unit" else "next $unit"
+            RelativeSpan.Unit.SECONDS, RelativeSpan.Unit.MINUTES, RelativeSpan.Unit.HOURS -> null
         }
-        if (unit == "day" && count == 1L) return if (past) "yesterday" else "tomorrow"
-        val words = "$count $unit" + if (count == 1L) "" else "s"
-        return if (past) "$words ago" else "in $words"
+        if (span.count == 1L && named != null) return named
+        val words = "${span.count} $unit" + if (span.count == 1L) "" else "s"
+        return if (span.isPast) "$words ago" else "in $words"
     }
 
     override fun duration(seconds: Long, units: Set<DurationUnit>, width: DurationWidth): String {

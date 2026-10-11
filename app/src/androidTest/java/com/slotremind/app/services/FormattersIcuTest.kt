@@ -128,13 +128,35 @@ class FormattersIcuTest {
         assertTrue(french, french.contains("dim.") && french.contains("23:00") && french.endsWith("00:00"))
     }
 
+    /** ICU's relative words in the unit `RelativeSpan` picks: lower case, and weeks rather than a date past seven days. */
+    @Test
+    fun aRelativeTimeIsSaidInOneUnitNamedWhenItIsOneAway() {
+        val now = at(7, 12)
+        val hour = 3_600L
+        val day = 86_400L
+        val cases = listOf(
+            -130L to "2 minutes ago", 3 * hour to "in 3 hours", -hour to "1 hour ago",
+            day to "tomorrow", 3 * day to "in 3 days", 8 * day to "next week", -8 * day to "last week",
+            14 * day to "in 2 weeks", 40 * day to "next month",
+        )
+        for ((offset, expected) in cases) {
+            assertEquals("$offset s", expected, formatters(en).relative(now.plusSeconds(offset), now))
+        }
+        val korean = seen("relative ko", formatters(ko).relative(now.plusSeconds(3 * hour), now))
+        assertTrue(korean, korean.contains("3시간"))
+        assertEquals("내일", seen("tomorrow ko", formatters(ko).relative(now.plusSeconds(day), now)))
+        val french = seen("relative fr", formatters(fr).relative(now.plusSeconds(3 * hour), now))
+        assertTrue(french, french.contains("3") && french.contains("heures"))
+        assertEquals("demain", seen("tomorrow fr", formatters(fr).relative(now.plusSeconds(day), now)))
+    }
+
     @Test
     fun theStatusLineAndTheLeadsReadAsOnIos() {
         val now = at(7, 12)
         val strings = this.strings(en)
         assertEquals("Updated 2 minutes ago", WeekStatusText.text(com.slotremind.app.features.week.WeekStatus.Line.Updated(now.minusSeconds(130)), now, strings, formatters(en)))
         assertEquals("Updated just now", WeekStatusText.text(com.slotremind.app.features.week.WeekStatus.Line.Updated(now.minusSeconds(20)), now, strings, formatters(en)))
-        assertEquals("yesterday", formatters(en).relative(now.minusSeconds(86_400), now).lowercase())
+        assertEquals("yesterday", formatters(en).relative(now.minusSeconds(86_400), now))
         assertEquals("1 day, 1 hr, 15 min", seen("leads summary en", SettingsText.leadsSummary(listOf(15, 1440, 60), strings, formatters(en))))
         assertEquals("1 day", SettingsText.leadName(1440, formatters(en)))
         assertEquals("2 hours", SettingsText.leadName(120, formatters(en)))
