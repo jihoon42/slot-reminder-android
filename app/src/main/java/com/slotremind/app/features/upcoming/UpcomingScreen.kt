@@ -91,7 +91,7 @@ fun UpcomingScreen() {
         zone = zone,
         isFirstLoad = agenda.isLoading && agenda.weeks.isEmpty(),
         isRefreshing = isRefreshing,
-        onRefresh = ::refresh,
+        onRefresh = { refresh() },
         onSelect = { selectedItem = it },
     )
     selectedItem?.let { item ->

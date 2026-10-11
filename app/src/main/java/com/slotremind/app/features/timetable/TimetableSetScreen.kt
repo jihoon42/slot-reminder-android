@@ -144,7 +144,7 @@ fun TimetableSetScreen(timetableId: Long, onBack: () -> Unit, onGone: () -> Unit
                     title = stringResource(R.string.could_not_load_your_timetables),
                     description = loadState.failure.message(strings),
                     actionLabel = stringResource(R.string.try_again),
-                    onAction = ::reload,
+                    onAction = { reload() },
                 )
                 // Deleted — here or elsewhere — a moment before this screen goes.
                 loadState == LoadState.Loaded -> EmptyState(title = ApiFailure.NotFound.message(strings))

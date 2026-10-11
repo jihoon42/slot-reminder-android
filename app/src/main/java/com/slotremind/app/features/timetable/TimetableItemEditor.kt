@@ -132,7 +132,7 @@ fun TimetableItemEditor(timetableId: Long, itemId: Long?, firstCell: CellTime?, 
         isBusy = isBusy,
         hasChanges = draft.differs(original),
         onClose = onClose,
-        onSave = ::save,
+        onSave = { save() },
         saveTag = "timetable.item.save",
     ) {
         TimetableItemForm(

@@ -255,7 +255,7 @@ fun WeekScreen() {
                     }
                 },
                 actions = {
-                    TextButton(onClick = ::showToday, modifier = Modifier.testTag("week.today")) {
+                    TextButton(onClick = { showToday() }, modifier = Modifier.testTag("week.today")) {
                         Text(stringResource(R.string.today))
                     }
                 },
@@ -275,13 +275,16 @@ fun WeekScreen() {
             scrollMinute = null,
             isRefreshing = isRefreshing,
             onSelect = { selectedItem = it },
-            onRefresh = ::refresh,
-            onSignIn = ::signInAgain,
-            onSwitchTimeZone = ::switchTimeZone,
+            // Lambdas, not `::refresh` and the like: two references to a local function are equal whatever they
+            // captured, so a callback kept as "the latest one" (`rememberUpdatedState`, a `pointerInput` key)
+            // would stay the first one — with the first week's layout in it.
+            onRefresh = { refresh() },
+            onSignIn = { signInAgain() },
+            onSwitchTimeZone = { switchTimeZone(it) },
             onKeepTimeZone = { dependencies.banners.keepTimeZones(it) },
-            onSwipeWeeks = ::move,
+            onSwipeWeeks = { move(it) },
             pressedSlot = pressedSlot,
-            onLongPress = ::press,
+            onLongPress = { press(it) },
             modifier = Modifier.fillMaxSize().padding(padding),
         )
     }
@@ -289,7 +292,7 @@ fun WeekScreen() {
         ItemDetailSheet(item = item, zone = zone, onDismiss = { selectedItem = null })
     }
     pressMenu?.let { menu ->
-        LongPressMenuSheet(menu = menu, zone = zone, onChoice = ::choose)
+        LongPressMenuSheet(menu = menu, zone = zone, onChoice = { choose(it) })
     }
 }
 

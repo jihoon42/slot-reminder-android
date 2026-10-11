@@ -116,7 +116,7 @@ fun TimetableSetEditor(timetableId: Long?, onClose: () -> Unit, onSaved: (Timeta
         isBusy = isBusy,
         hasChanges = false,
         onClose = onClose,
-        onSave = ::save,
+        onSave = { save() },
         saveTag = "timetable.set.save",
     ) {
         TimetableSetForm(

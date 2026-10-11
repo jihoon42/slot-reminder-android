@@ -84,7 +84,9 @@ fun EditorScaffold(
 
     DialogWindowAppearance()
     // Back closes an untouched editor by itself (and the gesture previews it); it is taken over only to ask or to wait.
-    BackHandler(enabled = hasChanges || isBusy, onBack = ::cancel)
+    // A lambda, not `::cancel`: references to a local function are equal whatever they captured, and what keeps
+    // "the latest callback" (`rememberUpdatedState`, inside `BackHandler`) would keep the first one.
+    BackHandler(enabled = hasChanges || isBusy, onBack = { cancel() })
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -93,7 +95,7 @@ fun EditorScaffold(
                     Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                 },
                 navigationIcon = {
-                    IconButton(onClick = ::cancel, enabled = !isBusy, modifier = Modifier.testTag("editor.close")) {
+                    IconButton(onClick = { cancel() }, enabled = !isBusy, modifier = Modifier.testTag("editor.close")) {
                         Icon(AppIcons.close, contentDescription = stringResource(R.string.close))
                     }
                 },

@@ -136,7 +136,7 @@ fun ItemDetailSheet(item: AgendaItem, zone: ZoneId, onDismiss: () -> Unit) {
                 }
             },
             // Classes and events are the user's own; evaluations and slot windows are 42's.
-            onEdit = if (item is ClassOccurrence || item is PersonalEvent) ::edit else null,
+            onEdit = if (item is ClassOccurrence || item is PersonalEvent) ({ edit() }) else null,
             isFindingClass = isFindingClass,
         )
     }

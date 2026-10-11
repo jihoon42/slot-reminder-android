@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -159,7 +160,9 @@ class SmokeTest {
         compose.onNodeWithTag("timetable.item.save").performClick()
         waitFor(hasTestTag("form.issue") and hasText("Overlaps another time in this timetable."))
         compose.onNodeWithTag("timetable.item.title").assertIsDisplayed()
-        compose.onNodeWithTag("editor.close").performClick()
+        // Back, once the keyboard is down, asks like the close button does: there is something to lose.
+        Espresso.closeSoftKeyboard()
+        Espresso.pressBack()
         waitFor(hasTestTag("editor.discard"))
         compose.onNodeWithTag("editor.discard").performClick()
         waitUntilGone(hasTestTag("timetable.item.title"))
@@ -191,8 +194,10 @@ class SmokeTest {
         compose.onAllNodes(evaluation)[0].performScrollTo()
         val hour = compose.onAllNodes(evaluation)[0].fetchSemanticsNode().boundsInRoot.center.y
         val layer = compose.onNodeWithTag("week.pressLayer").fetchSemanticsNode()
-        val sunday = Offset(layer.size.width * 6.5f / 7f, hour - layer.positionInRoot.y)
-        compose.onNodeWithTag("week.pressLayer").performTouchInput { longClick(sunday) }
+        // Pressed through the root, in its coordinates: the layer is far taller than the screen, and what a
+        // position inside a node that is scrolled and clipped is counted from is not something to guess at.
+        val sunday = Offset(layer.positionInRoot.x + layer.size.width * 6.5f / 7f, hour)
+        compose.onRoot().performTouchInput { longClick(sunday) }
         waitFor(hasTestTag("week.menu.addEvent"))
         compose.onNodeWithTag("week.placeholder").assertExists()
         compose.onNodeWithTag("week.menu.addEvent").performClick()
