@@ -3,4 +3,8 @@
          generated from the iOS String Catalog by scripts/sync-strings.py (docs/app-android.md §8); Android-only
          words go here, by hand, in the three languages. -->
     <string name="app_name" translatable="false">SlotRemind</string>
+    <!-- The arrow at the start of a bar that goes back to the screen before (iOS draws its own back button). -->
+    <string name="back">Back</string>
+    <!-- Quarter-hour picker: the label of the menu that picks the hour (iOS uses the system's time picker). -->
+    <string name="hour">Hour</string>
 </resources>

@@ -38,7 +38,9 @@ import org.junit.runner.RunWith
  * Week grid shows the fake server's evaluation block (TalkBack label included), the block opens its detail sheet
  * and back closes it, next week's slot window opens the same sheet, the arrows, a swipe and "Today" move the week
  * → the Upcoming list shows its open slot and, further down, the evaluation, whose row opens the same sheet →
- * Settings shows who is logged in → log out → the login screen. Grows with the steps.
+ * the Timetable tab lists the sample set, a class is added to it and the grid shows the class; a second class on
+ * the same time is refused under its cell and thrown away → Settings shows who is logged in → log out → the login
+ * screen. Grows with the steps.
  */
 @RunWith(AndroidJUnit4::class)
 class SmokeTest {
@@ -126,6 +128,43 @@ class SmokeTest {
         Espresso.pressBack()
         compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isEmpty() }
 
+        // The Timetable tab: the sample set, then a class added to it — on Saturday, where the sample has no class
+        // whatever hour the week hangs on — and the set lists it.
+        compose.onNode(tab("Timetable")).performClick()
+        waitFor(hasTestTag("timetable.set.1"))
+        compose.onNodeWithTag("timetable.set.1").performClick()
+        waitFor(hasTestTag("timetable.item.1"))
+        compose.onNodeWithTag("timetable.set.add").performClick()
+        waitFor(hasTestTag("timetable.item.title"))
+        compose.onNodeWithTag("timetable.item.title").performTextInput("Rust workshop")
+        compose.onNodeWithTag("timetable.cell.0.day").performClick()
+        waitFor(hasText("Saturday"))
+        compose.onNodeWithText("Saturday").performClick()
+        compose.onNodeWithTag("timetable.item.save").performClick()
+        waitUntilGone(hasTestTag("timetable.item.title"))
+        waitFor(hasText("Rust workshop"))
+
+        // A second class on the same day and time: the server's 409 is said under the cell, the form stays, and
+        // closing asks before it throws the class away.
+        compose.onNodeWithTag("timetable.set.add").performClick()
+        waitFor(hasTestTag("timetable.item.title"))
+        compose.onNodeWithTag("timetable.item.title").performTextInput("Clash")
+        compose.onNodeWithTag("timetable.cell.0.day").performClick()
+        waitFor(hasText("Saturday"))
+        compose.onNodeWithText("Saturday").performClick()
+        compose.onNodeWithTag("timetable.item.save").performClick()
+        waitFor(hasTestTag("form.issue") and hasText("Overlaps another time in this timetable."))
+        compose.onNodeWithTag("timetable.item.title").assertIsDisplayed()
+        compose.onNodeWithTag("editor.close").performClick()
+        waitFor(hasTestTag("editor.discard"))
+        compose.onNodeWithTag("editor.discard").performClick()
+        waitUntilGone(hasTestTag("timetable.item.title"))
+
+        // The grid shows the class that was saved.
+        compose.onNode(tab("Week")).performClick()
+        val newClass = hasTestTagStarting("week.block.") and hasContentDescription("Weekly event, Rust workshop, Saturday", substring = true)
+        waitFor(newClass)
+
         compose.onNode(tab("Settings")).performClick()
         compose.onNodeWithTag("settings.login").assertIsDisplayed()
         compose.onNodeWithText("demo").assertIsDisplayed()
@@ -133,6 +172,14 @@ class SmokeTest {
 
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("login.with42")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("login.with42").assertIsDisplayed()
+    }
+
+    private fun waitFor(matcher: SemanticsMatcher, timeoutMillis: Long = 10_000) {
+        compose.waitUntil(timeoutMillis) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun waitUntilGone(matcher: SemanticsMatcher, timeoutMillis: Long = 10_000) {
+        compose.waitUntil(timeoutMillis) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
     }
 
     /** A tab of the bottom bar: the selectable item with that label (a screen may show the same word as its title). */
