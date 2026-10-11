@@ -8,12 +8,16 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.dialog
 import androidx.navigation.toRoute
+import com.slotremind.app.features.events.EventEditor
 import com.slotremind.app.features.timetable.TimetableItemEditor
 import com.slotremind.app.features.timetable.TimetableSetEditor
+import com.slotremind.app.model.AgendaItem
 import com.slotremind.app.model.CellTime
+import com.slotremind.app.model.PersonalEvent
 import com.slotremind.app.ui.AfterNewTimetable
 import com.slotremind.app.ui.Editors
 import com.slotremind.app.ui.FullScreenDialogProperties
+import java.time.Instant
 import kotlinx.serialization.Serializable
 
 /*
@@ -53,6 +57,13 @@ data class WeeklyEventEditorRoute(
     val endMinute: Int? = null,
 )
 
+/**
+ * The event editor: the event to change as its wire JSON (`AgendaItem.toJson`), or a new one that begins at
+ * `startEpochSecond` — the spot the grid was pressed on — or now.
+ */
+@Serializable
+data class EventEditorRoute(val event: String? = null, val startEpochSecond: Long? = null)
+
 /** A cell that travels in a route as its three numbers; null when any is missing. */
 private fun cellOf(weekday: Int?, startMinute: Int?, endMinute: Int?): CellTime? =
     if (weekday != null && startMinute != null && endMinute != null) CellTime(weekday, startMinute, endMinute) else null
@@ -65,6 +76,14 @@ class NavEditors(private val navController: NavController) : Editors {
     /** An editor closed because the server stored or deleted what it was opened on. */
     fun editorFinished() {
         finished += 1
+    }
+
+    override fun newEvent(start: Instant) {
+        navController.navigate(EventEditorRoute(startEpochSecond = start.epochSecond))
+    }
+
+    override fun editEvent(event: PersonalEvent) {
+        navController.navigate(EventEditorRoute(event = AgendaItem.toJson(event)))
     }
 
     override fun newWeeklyEvent(timetableId: Long, firstCell: CellTime?) {
@@ -124,6 +143,17 @@ fun NavGraphBuilder.editorDestinations(navController: NavController, editors: Na
                 }
             },
             onDeleted = { navController.close(entry) },
+        )
+    }
+    dialog<EventEditorRoute>(dialogProperties = FullScreenDialogProperties) { entry ->
+        val route = entry.toRoute<EventEditorRoute>()
+        EventEditor(
+            event = route.event?.let(AgendaItem::fromJson) as? PersonalEvent,
+            suggestedStart = route.startEpochSecond?.let(Instant::ofEpochSecond),
+            onClose = { navController.close(entry) },
+            onFinished = {
+                if (navController.close(entry)) editors.editorFinished()
+            },
         )
     }
     dialog<WeeklyEventEditorRoute>(dialogProperties = FullScreenDialogProperties) { entry ->

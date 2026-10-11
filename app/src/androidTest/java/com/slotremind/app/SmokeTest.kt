@@ -1,6 +1,7 @@
 package com.slotremind.app
 
 import android.content.Intent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -39,8 +41,10 @@ import org.junit.runner.RunWith
  * and back closes it, next week's slot window opens the same sheet, the arrows, a swipe and "Today" move the week
  * → the Upcoming list shows its open slot and, further down, the evaluation, whose row opens the same sheet →
  * the Timetable tab lists the sample set, a class is added to it and the grid shows the class; a second class on
- * the same time is refused under its cell and thrown away → Settings shows who is logged in → log out → the login
- * screen. Grows with the steps.
+ * the same time is refused under its cell and thrown away → the class's block opens its sheet and "Edit" its
+ * editor over the sheet → a long press on an empty spot of the grid adds an event, the grid shows it and its
+ * Upcoming row opens the detail sheet and from there its editor → Settings shows who is logged in → log out → the
+ * login screen. Grows with the steps.
  */
 @RunWith(AndroidJUnit4::class)
 class SmokeTest {
@@ -164,6 +168,58 @@ class SmokeTest {
         compose.onNode(tab("Week")).performClick()
         val newClass = hasTestTagStarting("week.block.") and hasContentDescription("Weekly event, Rust workshop, Saturday", substring = true)
         waitFor(newClass)
+
+        // The class's block opens its sheet, and "Edit" the class editor over the sheet, with the class in it.
+        // Closing the editor leaves the sheet; back closes that.
+        compose.onAllNodes(newClass)[0].performScrollTo().performClick()
+        waitFor(summary)
+        compose.onNode(summary).assert(hasText("Rust workshop", substring = true))
+        compose.onNodeWithTag("detail.edit").performClick()
+        waitFor(hasTestTag("timetable.item.title") and hasText("Rust workshop"))
+        compose.onNodeWithTag("editor.close").performClick()
+        waitUntilGone(hasTestTag("timetable.item.title"))
+        compose.onNode(summary).assertExists()
+        Espresso.pressBack()
+        waitUntilGone(summary)
+
+        // An event from a long press on an empty spot: next week's Sunday — always ahead, inside the Upcoming
+        // tab's two weeks, and free at the evaluation's hour — then its block, and its row in Upcoming.
+        compose.onNodeWithTag("week.next").performClick()
+        compose.waitUntil(5_000) { title() != thisWeek }
+        compose.waitForIdle()
+        waitFor(evaluation)
+        compose.onAllNodes(evaluation)[0].performScrollTo()
+        val hour = compose.onAllNodes(evaluation)[0].fetchSemanticsNode().boundsInRoot.center.y
+        val layer = compose.onNodeWithTag("week.pressLayer").fetchSemanticsNode()
+        val sunday = Offset(layer.size.width * 6.5f / 7f, hour - layer.positionInRoot.y)
+        compose.onNodeWithTag("week.pressLayer").performTouchInput { longClick(sunday) }
+        waitFor(hasTestTag("week.menu.addEvent"))
+        compose.onNodeWithTag("week.placeholder").assertExists()
+        compose.onNodeWithTag("week.menu.addEvent").performClick()
+        waitFor(hasTestTag("event.title"))
+        compose.onNodeWithTag("week.placeholder").assertDoesNotExist()
+        compose.onNodeWithTag("event.title").performTextInput("Board games")
+        compose.onNodeWithTag("event.save").performClick()
+        waitUntilGone(hasTestTag("event.title"))
+        waitFor(hasTestTagStarting("week.block.") and hasContentDescription("Event, Board games, Sunday", substring = true))
+        compose.onNodeWithTag("week.today").performClick()
+        compose.waitUntil(5_000) { title() == thisWeek }
+
+        // The fake server numbers the events it creates from 5000: this is the first and only one. Its row opens
+        // the sheet, which has "Edit" for an event; the editor comes up with the event in it.
+        compose.onNode(tab("Upcoming")).performClick()
+        val eventRow = hasTestTag("upcoming.row.event:5000")
+        waitFor(rows)
+        compose.onNodeWithTag("upcoming.list").performScrollToNode(eventRow)
+        compose.onNode(eventRow).performClick()
+        waitFor(summary)
+        compose.onNode(summary).assert(hasText("Board games", substring = true))
+        compose.onNodeWithTag("detail.edit").performClick()
+        waitFor(hasTestTag("event.title") and hasText("Board games"))
+        compose.onNodeWithTag("editor.close").performClick()
+        waitUntilGone(hasTestTag("event.title"))
+        Espresso.pressBack()
+        waitUntilGone(summary)
 
         compose.onNode(tab("Settings")).performClick()
         compose.onNodeWithTag("settings.login").assertIsDisplayed()

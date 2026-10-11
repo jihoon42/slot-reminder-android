@@ -73,6 +73,8 @@ import java.time.Instant
  * @param scrollMinute where `scrollTrigger` scrolls to when it is not the first position: the time a notification
  *   named (docs/app-ios.md §5.3), in minutes after midnight.
  * @param onRefresh pull to refresh, when the caller has something to reload.
+ * @param pressedSlot the spot a long press is on: its placeholder is drawn there (design.md §5.10).
+ * @param onLongPress a long press on an empty spot of the columns (docs/app-ios.md §4).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +89,8 @@ fun WeekGrid(
     onRefresh: (() -> Unit)?,
     onSelect: (AgendaItem) -> Unit,
     modifier: Modifier = Modifier,
+    pressedSlot: GridSlot? = null,
+    onLongPress: (GridSlot) -> Unit = {},
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val width = maxWidth
@@ -113,6 +117,8 @@ fun WeekGrid(
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
                 onSelect = onSelect,
+                pressedSlot = pressedSlot,
+                onLongPress = onLongPress,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
         }
@@ -198,6 +204,8 @@ private fun Timeline(
     isRefreshing: Boolean,
     onRefresh: (() -> Unit)?,
     onSelect: (AgendaItem) -> Unit,
+    pressedSlot: GridSlot?,
+    onLongPress: (GridSlot) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -236,8 +244,13 @@ private fun Timeline(
         ) {
             Box(modifier = Modifier.fillMaxWidth().height(metrics.contentHeight.dp)) {
                 WeekGridLines(metrics, Modifier.fillMaxSize())
+                // Under the blocks: a block takes its own touches, an empty spot's long press lands here.
+                WeekPressLayer(metrics, onLongPress)
                 WeekSlider(layout = layout, modifier = Modifier.gridColumns(metrics).height(metrics.contentHeight.dp)) { week ->
                     WeekBlocks(week, metrics, onSelect, Modifier.fillMaxSize())
+                }
+                if (pressedSlot != null) {
+                    LongPressPlaceholder(pressedSlot, layout, metrics)
                 }
                 NowLine(layout, metrics, now)
             }

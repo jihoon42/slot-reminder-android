@@ -3,6 +3,7 @@ package com.slotremind.app.features.week
 import android.content.res.Configuration
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import com.slotremind.app.model.TimeRules
 import com.slotremind.app.model.TimeZoneMismatch
 import com.slotremind.app.services.FakeServerInterceptor
 import com.slotremind.app.services.SampleAgenda
+import com.slotremind.app.services.SampleTimetables
 import com.slotremind.app.ui.LocalFormatters
 import com.slotremind.app.ui.LocalStrings
 import com.slotremind.app.ui.ProvideText
@@ -51,6 +53,7 @@ private fun WeekStatePreview(
     variant: SampleAgenda.Variant = SampleAgenda.Variant.FULL,
     isLoaded: Boolean = true,
     sync: PreviewSync = PreviewSync.SYNCED,
+    pressedSlot: GridSlot? = null,
 ) {
     SlotRemindTheme {
         ProvideText {
@@ -86,6 +89,7 @@ private fun WeekStatePreview(
                     } else {
                         WeekBannerProgress()
                     },
+                    pressedSlot = pressedSlot,
                     modifier = Modifier.padding(padding),
                 )
             }
@@ -157,3 +161,30 @@ private fun WeekDayEdgesPreview() = WeekStatePreview(variant = SampleAgenda.Vari
 @Preview(name = "past midnight · dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun WeekPastMidnightPreview() = WeekStatePreview(variant = SampleAgenda.Variant.PAST_MIDNIGHT)
+
+/** Saturday 13:00, free in the sample week: the placeholder of a long press (design.md §5.10). */
+@Preview(name = "long-pressed spot")
+@Preview(name = "long-pressed spot · dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WeekLongPressPreview() = WeekStatePreview(pressedSlot = GridSlot(dayIndex = 5, minute = 13 * 60))
+
+/** What the pressed spot offers: an event, and a class in the timetable of that day. */
+@Preview(name = "long-press menu")
+@Preview(name = "long-press menu · dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WeekLongPressMenuPreview() {
+    SlotRemindTheme {
+        ProvideText {
+            val zone = ZoneId.systemDefault()
+            val now = SampleAgenda.previewNow(zone)
+            val layout = WeekLayout(emptyList(), TimeRules.weekStart(now, zone), zone)
+            val slot = GridSlot(dayIndex = 5, minute = 13 * 60)
+            val start = slot.start(layout)
+            val sets = SampleTimetables.sets(now, originHour = 9, zone = zone)
+            val menu = LongPressMenu(slot, start, LongPressMenu.timetables(start.atZone(zone).toLocalDate(), sets))
+            Surface {
+                LongPressMenuContent(menu, zone, onChoice = {})
+            }
+        }
+    }
+}
