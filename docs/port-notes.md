@@ -58,6 +58,28 @@ Swift(`WeekView`·`WeekGrid`·`DayColumn`·`WeekStatusBar`·`ItemDetailSheet`)�
 14. 상세 시트 요약: 종류 심볼(42 항목은 Accent, 그 밖은 secondary)·제목 `title2 semibold`·시각 `headline`·길이 `subheadline` secondary(평가는 "{길이} · {역할}")·충돌 수(`exclamationmark.triangle` `ConflictBadge` 색) — 한 접근성 요소로 합친다. 평가 행: 팀(이름이 비면 뺀다)·평가자면 "Members" = 피평가자 로그인을 좁은 목록으로(비면 뺀다)·피평가자면 "Evaluator" = `corrector_login` 또는 "Hidden"·상태·충돌 섹션·프로젝트 링크(슬러그가 없으면 뺀다). 슬롯 창: "Slots" = `chunks`·충돌·슬롯 페이지 링크·각주 한 줄. 수업·일정: 장소·메모(빈 문자열은 뺀다).
 15. 빈 주 문구는 격자 위에 `footnote` secondary 가운데, 터치를 막지 않는다; 첫 로드 중은 `ProgressView`.
 
+## 4b 번안 — `step4b-upcoming` (2026-10-11), 명세 §4 "다가오는"에 없던 것
+
+iOS `release-prep`가 진행 중이라 이 단계부터는 `app-ios.md`·`design.md`에 바로 적지 않고 여기 모은다(옮길 목록은 맨 끝 절). Swift는 `main` 스냅샷(62636e5)의 `UpcomingView.swift`에서 읽었다. 정확한 규칙은 `features/upcoming/UpcomingText.kt`와 `UpcomingTextTest`(iOS에는 이 문구의 테스트가 없다 — 뷰 안에 있다).
+
+1. 날짜 머리글: 오늘 "Today", 내일 "Tomorrow", 그 밖은 요일(전체)·월(약자)·일("Wednesday, Oct 14"). "내일"은 기기 시간대에서 오늘 자정 + 1일인 섹션.
+2. 부제의 세 조각: `{시각} · {종류 설명} · {남은 시간}`, 종류 설명이 없으면 두 조각 `{시각} · {남은 시간}`. 시각은 **날짜 없이** 시작–끝 시각의 구간("4:00 – 4:30 PM"; 자정을 넘는 항목도 날짜를 붙이지 않는다 — 구간 포맷이 알아서 쓴다), 종일 일정은 "All day". 종류 설명: 평가 = 역할의 전체 단어("Evaluator"/"Being evaluated"), 슬롯 창 = 길이(시·분 약어, "1 hr, 30 min" — 남은 부분의 길이), 일정 = 장소(없으면 조각 자체가 없다). 남은 시간: 시작 ≤ 지금이면 "Now", 아니면 상대 시각의 이름 표현(`.relative(presentation: .named)` — "in 3 hours", "tomorrow", "next week").
+3. 행: 종류 심볼은 **primary 색**(행 전체가 버튼이고 `.tint(.primary)` — 42 항목도 인디고가 아니다), 제목 `body`, 부제 `subheadline` secondary, 충돌이면 끝에 `exclamationmark.triangle`(`ConflictBadge` 색, 접근성 라벨 "Conflict"). 행의 빈 끝도 탭 영역.
+4. 빈 상태: 섹션이 없을 때 `isLoading`이고 로드된 주가 하나도 없으면 진행 표시, 아니면 안심 문구 한 줄(secondary, 가운데).
+5. 시간대는 `agenda.timeZone`이 아니라 **기기의 현재 시간대**(`.current`)이고 목록은 매분 다시 만든다(`TimelineView(.everyMinute)`): 끝난 항목이 그때 빠지고 "남은 시간"이 바뀐다. 열리는 상세 시트도 같은 시간대를 받는다.
+6. 당겨서 새로고침은 `agenda.refresh(.pullToRefresh)`(기본 4주) — 주간 탭처럼 "보고 있는 주"를 더하지 않는다.
+
+Android에서 다르게 된 것(iOS 쪽 결정이 필요한 것만):
+
+- **상대 시각의 단위 규칙**: Android는 `RelativeSpan`(0이 아닌 가장 큰 단위의 내림 정수; 60초·60분·24시간·7일·달력 한 달·12개월 경계)이 단위를 고르고 ICU가 문구를 쓴다(`app-android.md` §12-15). iOS는 `RelativeFormatStyle`이 고르는데 그 반올림 규칙이 명세에 없다 — 경계(예: 1시간 50분, 13일)에서 두 앱의 문구가 다를 수 있다. 상태 줄 "Updated …"·피드 "마지막 읽음"·다가오는 "남은 시간" 셋에 해당.
+- **빈 장소**: Swift는 `event.location`이 빈 문자열이면 가운데 조각이 빈 채로 세 조각이 된다("… ·  · …"). Android는 빈 문자열을 "장소 없음"으로 본다(상세 시트의 "빈 문자열은 뺀다"와 같게). 서버는 빈 장소를 null로 저장하므로 실제로는 보이지 않는다.
+
+디자인에서 거슬린 것(고치지 않음, `design.md` §10 후보):
+
+- 다가오는 행의 종류 아이콘이 전부 primary 색이라 42 항목(평가·슬롯)과 개인 일정이 색으로는 구분되지 않는다. 상세 시트의 요약은 42 항목만 Accent다 — "42 항목만 인디고"를 목록의 아이콘에도 적용할지.
+- 8~13일 뒤의 항목은 남은 시간이 전부 "next week"로 뭉친다(날짜는 섹션 머리글이 말하지만). 7일을 넘으면 "in 9 days"처럼 일 단위로 둘지.
+- fr 탭 이름 "Emploi du temps"가 360dp 하단 바에서 두 줄이 된다(`../screenshots/android-4b/upcoming-360dp-fr.png`; 1단계부터 있던 것). iOS 탭바는 한 줄에 들어간다. 줄이려면 카탈로그의 fr 값을 바꿔야 하는데 카탈로그가 `release-prep`에서 바뀌는 중이라 손대지 않았다.
+
 ## iOS에 되돌릴 후보 — `app-android.md` §12-13 (3단계, 2026-10-11)
 
 각각 작은 iOS PR 하나.
@@ -68,3 +90,15 @@ Swift(`WeekView`·`WeekGrid`·`DayColumn`·`WeekStatusBar`·`ItemDetailSheet`)�
 4. `.undocumented` 분기 17곳(`SessionStore`의 exchange·demoLogin·updateTimeZone·getMe, `TimetableStore`, `EventStore`, `AgendaStore`)이 `APIFailure.unexpected` 헬퍼를 거치지 않아 503이 `unexpectedResponse(503)`로 나온다(`app-ios.md` §5.5 "한 곳에서 가른다"와 어긋남; 헬퍼를 거치는 피드·이력·설정·`Router`·`PushRegistrar`만 `serviceUnavailable`) — 헬퍼로 통일하는 iOS PR. Android는 `apiCall` 한 곳에서 `ServiceUnavailable`.
 
 뺀 것(2026-10-11): `SettingsStore.flush()`가 진행 중인 저장을 취소해 답을 잃는다는 항목 — iOS의 `save()`는 PUT을 비구조 `Task`로 돌려 `scheduledSave`의 `cancel()`이 닿지 않는다. Android가 취소하지 않는 이유는 Kotlin의 구조적 동시성 때문이고 `app-android.md` §6에 Android 메모로만 남겼다.
+
+## iOS 문서로 옮길 것 — iOS `release-prep` 머지 뒤, 시점은 사용자가 정한다
+
+평소라면 `../ios/docs/app-ios.md`(명세가 침묵한 곳의 Swift 답)와 `../ios/docs/design.md` §10(거슬리는 디자인)에 바로 적었을 것. 이번에는 `../ios`에 쓰지 않았다. 옮길 때는 위 단계별 절의 문장을 그대로 쓰면 된다.
+
+| # | 어디로 | 무엇 | 출처 |
+|---|---|---|---|
+| 1 | `app-ios.md` §4 "다가오는" | 날짜 머리글(Today/Tomorrow/요일·월·일), 부제의 조각 규칙(시각만·"All day"·종류 설명 표·"Now"·두 조각 형태), 행의 색(심볼 primary)·충돌 심볼의 라벨, 빈 상태의 진행 표시 조건, 기기 시간대 + 매분 갱신, 새로고침은 기본 4주 | 4b 1~6 |
+| 2 | `app-ios.md` §4 "상태 줄·배너"(상대 시각) 또는 §5.4 | 상대 시각의 **단위 규칙**을 플랫폼 중립으로 한 줄(가장 큰 단위의 내림 정수 + 이름 표현, 또는 iOS의 실제 반올림 규칙) — 두 앱이 같은 문구를 쓰게 | 4b "다르게 된 것" 첫째 |
+| 3 | `app-ios.md` §4 "다가오는"(+ iOS 코드 한 줄) | 빈 장소는 조각을 만들지 않는다(`kindDetail`이 `""`를 nil로) | 4b "다르게 된 것" 둘째 |
+| 4 | `design.md` §10 | 다가오는 행의 아이콘 색(42 항목만 인디고?) / 8~13일 뒤가 "next week"로 뭉침 / fr 탭 이름 "Emploi du temps"가 Android 360dp에서 두 줄 | 4b 디자인 |
+
