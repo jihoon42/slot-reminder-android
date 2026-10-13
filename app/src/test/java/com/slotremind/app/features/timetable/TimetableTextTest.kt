@@ -118,6 +118,25 @@ class TimetableTextTest {
         assertTrue(TimetableText.cellsSummary(cellless, strings, formatters).isEmpty())
     }
 
+    // The pickers (Android: a button per time, an hour menu — app-android.md §3.2)
+
+    @Test
+    fun aTimeOnItsPickersButtonIsTheMinuteOfTheDayAndMidnightFor2400() {
+        assertEquals("9:00 AM", TimetableText.time(540, formatters))
+        assertEquals("1:15 PM", TimetableText.time(795, formatters))
+        assertEquals("12:00 AM", TimetableText.time(0, formatters))
+        assertEquals("the end of the day", "12:00 AM", TimetableText.time(1440, formatters))
+        assertEquals("another client's minute stays as it is", "9:07 AM", TimetableText.time(547, formatters))
+        assertEquals("13:15", TimetableText.time(795, JvmFormatters.en24))
+    }
+
+    @Test
+    fun theHoursOfThePickersMenuAreCountedTheWayOfTheClock() {
+        assertEquals(listOf("12 AM", "1 AM", "11 AM", "12 PM", "1 PM", "11 PM"), listOf(0, 1, 11, 12, 13, 23).map { TimetableText.hourName(it, formatters) })
+        assertEquals(listOf("00", "09", "13", "23"), listOf(0, 9, 13, 23).map { TimetableText.hourName(it, JvmFormatters.en24) })
+        assertEquals(24, (0 until 24).map { TimetableText.hourName(it, formatters) }.toSet().size)
+    }
+
     // Colours
 
     @Test

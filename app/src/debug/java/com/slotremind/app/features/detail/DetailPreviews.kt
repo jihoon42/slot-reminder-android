@@ -18,8 +18,8 @@ import java.time.ZoneId
 
 /**
  * The detail sheet's content in the states of docs/design.md §6, each with a light and a dark preview: the items
- * are the sample week's, at the same fixed "now" as the Week previews. A class and an event will carry "Edit" from
- * step 4c. Debug only, like `SampleAgenda`.
+ * are the sample week's, at the same fixed "now" as the Week previews. A class and an event carry "Edit".
+ * Debug only, like `SampleAgenda`.
  */
 private enum class DetailExample {
     /** The user evaluates Philosophers in the middle of a class: an evaluation with a conflict. */
@@ -56,7 +56,8 @@ private fun DetailPreview(example: DetailExample) {
             val item = SampleAgenda.items(weekStart = weekStart, zone = zone).firstOrNull(example::matches)
             Surface {
                 if (item != null) {
-                    ItemDetailContent(item = item, zone = zone, onOpenUrl = {})
+                    val canEdit = item is ClassOccurrence || item is PersonalEvent
+                    ItemDetailContent(item = item, zone = zone, onOpenUrl = {}, onEdit = if (canEdit) ({}) else null)
                 } else {
                     Text("The sample week has no such item.")
                 }

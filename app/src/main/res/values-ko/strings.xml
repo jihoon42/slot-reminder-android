@@ -1,0 +1,5 @@
+<resources>
+    <!-- Android-only words, by hand (docs/app-android.md §8); the comments are in values/strings.xml. -->
+    <string name="back">뒤로</string>
+    <string name="hour">시</string>
+</resources>

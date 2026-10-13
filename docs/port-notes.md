@@ -80,7 +80,62 @@ Android에서 다르게 된 것(iOS 쪽 결정이 필요한 것만):
 - 8~13일 뒤의 항목은 남은 시간이 전부 "next week"로 뭉친다(날짜는 섹션 머리글이 말하지만). 7일을 넘으면 "in 9 days"처럼 일 단위로 둘지.
 - fr 탭 이름 "Emploi du temps"가 360dp 하단 바에서 두 줄이 된다(`../screenshots/android-4b/upcoming-360dp-fr.png`; 1단계부터 있던 것). iOS 탭바는 한 줄에 들어간다. 줄이려면 카탈로그의 fr 값을 바꿔야 하는데 카탈로그가 `release-prep`에서 바뀌는 중이라 손대지 않았다.
 
-## iOS에 되돌릴 후보 — `app-android.md` §12-13 (3단계, 2026-10-11)
+## 4c 번안 — `step4c-timetable-events` (2026-10-11), 명세 §4 "시간표"·"일정 편집"·"상세 시트"·"빈 칸 길게 누르기"에 없던 것
+
+Swift는 `main` 스냅샷(62636e5)의 `TimetableListView`·`TimetableSetView`·`TimetableSetEditor`·`TimetableItemEditor`·`CellEditor`·`QuarterHourPicker`·`EventEditor`·`ItemDetailSheet`·`WeekView`·`WeekGrid`·`WeekPressLayer`·`DayColumn`에서 읽었다. 폼의 규칙(초안·오류 위치)은 2단계에서 옮긴 순수 함수 그대로이고, 아래는 뷰 코드에만 있던 것이다.
+
+시간표 목록·세트 화면
+
+1. 목록의 "오늘"은 매분 다시 본다(`TimelineView(.everyMinute)`): 자정에 세트가 섹션을 옮긴다.
+2. 섹션이 없을 때 자리에 서는 것: `.idle`·`.loading` → 진행 표시 / `.failed` → 제목 "Could not load your timetables" + 설명 `failure.message` + "Try again" / `.loaded` → `tablecells` 심볼 + "No timetables yet" + "Create timetable". 실패 심볼은 네트워크면 `wifi.slash`, 그 밖은 `exclamationmark.triangle`.
+3. 목록이 있는데 재로드가 실패하면 목록 **위** 한 섹션에 실패 심볼 + `failure.message`와 "Try again"; 목록은 그대로.
+4. 세트가 목록에서 사라지면(여기서 지웠거나 재로드가 없앴거나) 그 세트 화면도 스택에서 빠지고(`onChange(of: sets.map(\.id))`), 그 직전 한순간 세트 화면은 `APIFailure.notFound`의 문구("This was already deleted.")만 보인다.
+5. 세트 화면의 행: 색 점 12pt(색이 없으면 `blockClassDefault`, 테두리 `separator`) + 제목 `body` + 칸 요약·장소 `subheadline` secondary, 행 전체가 버튼(primary 색). 빈 세트는 `book` 심볼 + "No weekly events yet" + "Add weekly event". 제목 표시줄은 세트 이름(inline), 버튼은 `info.circle`("Timetable details") → `plus`("Add weekly event") 순.
+
+시간표 편집기(세트 시트)
+
+6. "취소"는 **묻지 않고** 닫는다(바뀐 게 있어도; 스와이프로 닫히지 않는 것은 저장 중일 때뿐) — 반복 일정·일정 편집기와 다르다.
+7. "저장"은 `localErrors`가 있으면 보내지 않고 그 문구를 보인다. 삭제 실패는 저장 실패와 같은 자리 규칙(`SetFormErrors(failure)`). 삭제 확인의 "반복 일정 N개도…" 문장은 N > 0일 때만.
+8. 마지막 날 피커의 하한은 첫날. 새 세트의 "오늘"은 시트를 연 순간의 기기 날짜.
+
+반복 일정(수업) 편집기
+
+9. 폼 순서: (맨 위 줄) → 제목·메모(메모 2~8줄) → "Color" → "Times and places"(칸들, "Add time") → 칸 수 문구는 그 섹션의 footer → (고치기면) "Delete weekly event". 삭제 실패도 `ItemFormErrors(failure, sent: draft)`로 자리를 찾아 스크롤한다.
+10. 칸: 닫힌 요일 메뉴는 약자 + `chevron.up.chevron.down`, VoiceOver 라벨 "Day"·값 = 전체 요일 이름; 시작과 끝 사이 "–"는 secondary 색이고 VoiceOver에서 숨긴다; 폭이 모자라면(큰 글자) 시각 둘이 요일 아래 줄로 내려간다(`ViewThatFits`); 칸의 문구들은 장소 필드 아래; 두 행 사이 구분선은 숨긴다.
+11. 색 격자: 원의 테두리는 `separator`, 체크는 primary 색 `footnote bold`, 접근성은 색 이름 + 선택됨; 팔레트에 없는 색이면 어느 원도 체크되지 않는다.
+
+일정 편집기
+
+12. 폼 순서: (맨 위 줄) → 제목·장소 → 종일 스위치·시작·끝(그 아래 시각 문구들) → 메모(2~8줄) → "Color"(기본 원 = `BlockEvent`) → (고치기면) "Delete event". 피커는 격자의 표시 시간대(`environment(\.timeZone)`), `allDayZone = user.timeZone ?? 표시 시간대`. 새 일정의 `suggestedStart` 기본값은 지금.
+
+상세 시트의 "편집"
+
+13. 일정은 바로 편집기; 반복 일정은 스토어에서 (세트, 항목)을 찾고 없으면 `load()` 뒤 다시 찾는다 — 찾는 동안 "Edit" 자리에 진행 표시. 그래도 없으면 알림: 읽기가 실패했으면 그 `failure.message`, 아니면 `notFound` 문구. 버튼은 기본 하나.
+14. 편집기가 저장·삭제로 끝났을 때만(편집기가 내려간 뒤) 시트가 닫히고, "취소"로 닫으면 시트는 남는다.
+
+빈 칸 길게 누르기
+
+15. 자리 표시는 누른 즉시(햅틱 `.impact` 한 번), 메뉴는 시간표 목록이 `.loaded`일 때 — 아니면 `load()`를 기다린 뒤. **읽기가 실패해도 메뉴는 뜬다**: 그때 가진 목록(대개 빈 것)으로 그날의 시간표를 고르므로 "Create timetable"이 나온다. 기다리는 사이 다른 자리를 누르면 앞의 것은 버린다(`guard pressedSlot == slot`).
+16. 메뉴 순서: "Add event" → (그날의 시간표가 없으면) "Create timetable" / (있으면) 목록 순으로 "Add to {name}" → 취소. 제목은 그 자리의 "요일(전체), 월(약자) 일, 시각".
+17. "Create timetable" → 세트 시트 → 저장되면 시트가 **내려간 뒤** 그 세트의 반복 일정 편집기(첫 칸 = 누른 칸). 세트 시트를 취소하면 아무것도 이어지지 않는다.
+18. 자리 표시 블록: 모서리는 블록과 같은 4pt, Accent 20% 채움, 2pt 실선은 **안쪽**(`strokeBorder`), 가운데 `plus`는 `caption2 bold` Accent; 블록들 위에 그린다. VoiceOver 이름 = 메뉴 제목과 같은 문장.
+
+Android에서 다르게 된 것(iOS 쪽 결정이 필요하거나 알아 둘 것)
+
+- **일정의 끝 고르기**: Material에는 날짜 + 시각을 함께 묶는 하한이 없다. Android는 날짜와 시각을 버튼 둘로 따로 고르고, 고른 끝이 시작 + 1분보다 이르면 시작 + 1분으로 **올린다**(`EventDraft.movingEnd`; iOS는 피커가 그 값을 못 고르게 한다). 사용자가 보는 결과는 같다(끝 ≥ 시작 + 1분). 명세에 "끝은 시작 + 1분 이상만 고를 수 있다"를 "…보다 이른 값은 시작 + 1분이 된다"로 읽어도 되는지.
+- **세트 화면의 두 상태**: 프로세스가 죽었다 돌아오면 세트 화면은 있는데 목록이 아직 없다 — 진행 표시, 읽지 못하면 실패 문구 + "Try again". iOS는 `NavigationStack`의 경로가 복원되지 않아 이 상태가 없다.
+- **편집기의 복원**: 프로세스 종료 뒤 편집기가 고친 초안과 함께 돌아온다(서버 오류 문구는 사라진다; `app-android.md` §12-11). iOS에는 없는 동작.
+- **요일 메뉴·칸 삭제·"편집"의 자리·롱프레스 메뉴**는 `app-android.md` §3.2의 관습대로(약자 버튼 + 드롭다운 / 삭제 아이콘 / 요약 오른쪽 위 / 바텀시트, "취소" 행 없음). 큰 글자에서 칸의 시각이 아래 줄로 내려가는 것(10번)은 옮기지 않았다 — 6단계의 글꼴 배율 최대 점검에서 본다.
+- **Android 전용 문자열 둘**: "Back"(뒤로/Retour), "Hour"(시/Heure) — iOS 카탈로그에 없다. 그 밖의 문구는 전부 기존 공유 키로 충분했다.
+
+디자인에서 거슬린 것(고치지 않음, `design.md` §10 후보)
+
+- 색 격자의 "색 없음" 원: 반복 일정에서는 `BlockClassDefault`(라이트에서 배경과 거의 같은 옅은 회색)라 테두리로만 보이고, 일정에서는 `BlockEvent`(진한 회색)를 **채워서** 보여 준다 — 일정 블록은 채우지 않고 테두리만 두르는데 기본 원은 채워져 있어, 고르면 회색으로 채워질 것처럼 읽힌다.
+- 세 줄 행(세트 화면)의 색 점이 Material `ListItem`에서는 행의 위쪽에 붙는다(iOS `Label`은 첫 줄에 맞춘다). 12dp 점이 제목 글자보다 살짝 위.
+- Material `DatePicker`의 주 시작은 로케일을 따른다(en-US는 일요일) — "주는 항상 월요일"(격자)과 달라 보인다. iOS의 시스템 `DatePicker`도 같다.
+- 롱프레스 메뉴의 "{이름}에 추가" 행과 "일정 추가" 행이 아이콘만 다르고 같은 무게다 — 시간표가 여럿이면(겹치는 기간) 행이 길어진다. iOS의 다이얼로그도 같다.
+
+## iOS에 되돌릴 후보 — `app-android.md` §12-13 (3단계 2026-10-11, 4c에서 5·6 추가)
 
 각각 작은 iOS PR 하나.
 
@@ -88,6 +143,9 @@ Android에서 다르게 된 것(iOS 쪽 결정이 필요한 것만):
 2. `AgendaStore`의 줄 서 있던 로드가 `reset()` 뒤에 옛 사용자의 주를 잠깐 로드할 수 있다(`perform`이 시작할 때 `generation`을 읽는다) — Android는 `load`의 호출 시점에 읽어 차례가 와도 아무것도 하지 않는다(§6).
 3. signedOut일 때 `RootView.onOpenURL`의 `slotreminder://auth?code=`를 누구의 것이든 받는다 — Android는 이 설치가 시작한 왕복 표식이 있을 때만 받는다(§5.1).
 4. `.undocumented` 분기 17곳(`SessionStore`의 exchange·demoLogin·updateTimeZone·getMe, `TimetableStore`, `EventStore`, `AgendaStore`)이 `APIFailure.unexpected` 헬퍼를 거치지 않아 503이 `unexpectedResponse(503)`로 나온다(`app-ios.md` §5.5 "한 곳에서 가른다"와 어긋남; 헬퍼를 거치는 피드·이력·설정·`Router`·`PushRegistrar`만 `serviceUnavailable`) — 헬퍼로 통일하는 iOS PR. Android는 `apiCall` 한 곳에서 `ServiceUnavailable`.
+
+5. (4c, 2026-10-11) 길게 누른 뒤 `timetables.load()`가 **실패해도** 메뉴가 뜨고, 그때 목록이 비어 있으면 시간표가 있는 사용자에게도 "Create timetable"을 권한다(`WeekView.press`가 `loadState`를 다시 보지 않는다). Android도 Swift를 그대로 따랐다 — 고친다면 두 앱이 같이: 읽지 못했으면 "Add event"만 두거나 실패를 말한다.
+6. (4c, 2026-10-11) Android에서 찾아 고친 것과 같은 종류가 iOS에 있는지만 확인: 편집기의 "저장"·"취소"가 **지금의 초안**을 보는가(SwiftUI는 `@State`를 읽으므로 괜찮을 것 — Android에서는 지역 함수 참조가 서로 `equals`라 처음의 콜백이 남는 버그였다, `app-android.md` §4 "편집기 목적지"). iOS 수정 후보가 아니라 확인 한 번.
 
 뺀 것(2026-10-11): `SettingsStore.flush()`가 진행 중인 저장을 취소해 답을 잃는다는 항목 — iOS의 `save()`는 PUT을 비구조 `Task`로 돌려 `scheduledSave`의 `cancel()`이 닿지 않는다. Android가 취소하지 않는 이유는 Kotlin의 구조적 동시성 때문이고 `app-android.md` §6에 Android 메모로만 남겼다.
 
@@ -101,4 +159,12 @@ Android에서 다르게 된 것(iOS 쪽 결정이 필요한 것만):
 | 2 | `app-ios.md` §4 "상태 줄·배너"(상대 시각) 또는 §5.4 | 상대 시각의 **단위 규칙**을 플랫폼 중립으로 한 줄(가장 큰 단위의 내림 정수 + 이름 표현, 또는 iOS의 실제 반올림 규칙) — 두 앱이 같은 문구를 쓰게 | 4b "다르게 된 것" 첫째 |
 | 3 | `app-ios.md` §4 "다가오는"(+ iOS 코드 한 줄) | 빈 장소는 조각을 만들지 않는다(`kindDetail`이 `""`를 nil로) | 4b "다르게 된 것" 둘째 |
 | 4 | `design.md` §10 | 다가오는 행의 아이콘 색(42 항목만 인디고?) / 8~13일 뒤가 "next week"로 뭉침 / fr 탭 이름 "Emploi du temps"가 Android 360dp에서 두 줄 | 4b 디자인 |
+| 5 | `app-ios.md` §4 "시간표" | 목록의 자리 표시 세 가지와 목록 위 실패 줄(심볼·문구), "오늘"의 매분 갱신, 사라진 세트의 화면이 빠지는 규칙, 세트 화면의 행·빈 상태·툴바 순서 | 4c 1~5 |
+| 6 | `app-ios.md` §4 "시간표"(세트 시트) | 취소는 묻지 않는다 / 로컬 오류면 보내지 않는다 / 삭제 실패의 자리 / "N개도" 문장은 N > 0일 때만 / 마지막 날의 하한 | 4c 6~8 |
+| 7 | `app-ios.md` §4 "시간표"(반복 일정 편집기)·"일정 편집" | 폼의 순서, 칸 행의 모양과 접근성(요일 메뉴·"–"·줄 바꿈), 색 격자의 테두리·체크, 삭제 실패도 같은 자리 규칙, 일정 편집기의 시간대 둘과 `suggestedStart` 기본값 | 4c 9~12 |
+| 8 | `app-ios.md` §4 "상세 시트" | "편집"이 반복 일정을 찾는 순서와 진행 표시·알림 문구, 취소면 시트가 남는다 | 4c 13~14 |
+| 9 | `app-ios.md` §4 "주간"(빈 칸 길게 누르기) | 읽기 실패여도 메뉴가 뜬다(그때의 목록으로) / 기다리는 사이의 새 누름 / 메뉴 순서와 제목 / "시간표 만들기"의 이어 열기와 취소 / 자리 표시의 그리기(안쪽 선·`plus`·VoiceOver) | 4c 15~18 |
+| 10 | `app-ios.md` §4 "일정 편집"(플랫폼 중립 문장) | "끝은 시작 + 1분 이상" — 못 고르게 하든(iOS) 올려 주든(Android) | 4c "다르게 된 것" 첫째 |
+| 11 | `design.md` §10 | 일정의 "색 없음" 원이 채워져 있음 / 세 줄 행의 색 점 위치(Android) / 날짜 피커의 주 시작 / 롱프레스 메뉴의 행 무게 | 4c 디자인 |
+| 12 | `app-ios.md` §8 또는 카탈로그 | Android 전용 문자열 "Back"·"Hour"가 있다는 한 줄(카탈로그에는 넣지 않는다) | 4c "다르게 된 것" 다섯째 |
 

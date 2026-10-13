@@ -1,5 +1,9 @@
+@file:UseSerializers(InstantSerializer::class, LocalDateSerializer::class)
+
 package com.slotremind.app.features.events
 
+import com.slotremind.app.api.InstantSerializer
+import com.slotremind.app.api.LocalDateSerializer
 import com.slotremind.app.features.timetable.ColorChoice
 import com.slotremind.app.features.timetable.FormIssue
 import com.slotremind.app.features.timetable.TimetableItemDraft
@@ -11,6 +15,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 
 /**
  * A personal event while the editor has it (docs/app-ios.md §4, §5.4): what the fields hold as they are typed, both
@@ -19,8 +25,10 @@ import java.time.temporal.ChronoUnit
  * A timed event is two instants, picked in the device's zone. An all-day event is two days, the first and the last,
  * and goes to the server as the midnights that bound them in the zone the server keeps for the user — not the
  * device's: the server accepts nothing but its own zone's midnights. Both are kept while the switch is turned, so
- * turning all-day on and off again loses neither the days nor the times.
+ * turning all-day on and off again loses neither the days nor the times. Serializable, so that `rememberSaveable`
+ * keeps the draft across a process death (app-android.md §3.3).
  */
+@Serializable
 data class EventDraft(
     val title: String,
     val isAllDay: Boolean,
@@ -61,6 +69,33 @@ data class EventDraft(
 
     /** Moves the first day, taking the last day along when it would be left behind. */
     fun movingFirstDay(to: LocalDate): EventDraft = copy(firstDay = to, lastDay = if (lastDay < to) to else lastDay)
+
+    /** Moves the last day; it is never before the first. */
+    fun movingLastDay(to: LocalDate): EventDraft = copy(lastDay = maxOf(to, firstDay))
+
+    /**
+     * Moves the end; it comes at least a minute after the start — the lower bound iOS gives its picker, applied to
+     * what was picked since the Material pickers take a day and a time apart and cannot be bounded together.
+     */
+    fun movingEnd(to: Instant): EventDraft = copy(end = maxOf(to, start.plus(MINIMUM_DURATION)))
+
+    // What the pickers hold: a day and a time of day, one at a time (app-android.md §3.2)
+
+    /** The start on another day at the time of day it has, in `zone` — the device's; the end follows ([movingStart]). */
+    fun settingStartDay(day: LocalDate, zone: ZoneId): EventDraft =
+        movingStart(TimeRules.instantAt(day, TimeRules.wallClockMinutes(start, zone), zone))
+
+    /** The start at another time of the day it is on. */
+    fun settingStartMinute(minute: Int, zone: ZoneId): EventDraft =
+        movingStart(TimeRules.instantAt(start.atZone(zone).toLocalDate(), minute, zone))
+
+    /** The end on another day at the time of day it has ([movingEnd]). */
+    fun settingEndDay(day: LocalDate, zone: ZoneId): EventDraft =
+        movingEnd(TimeRules.instantAt(day, TimeRules.wallClockMinutes(end, zone), zone))
+
+    /** The end at another time of the day it is on ([movingEnd]). */
+    fun settingEndMinute(minute: Int, zone: ZoneId): EventDraft =
+        movingEnd(TimeRules.instantAt(end.atZone(zone).toLocalDate(), minute, zone))
 
     // What is sent
 
@@ -134,6 +169,9 @@ data class EventDraft(
 
         /** How long a new event is. */
         val DEFAULT_DURATION: Duration = Duration.ofHours(1)
+
+        /** The least an end comes after the start in the pickers. */
+        val MINIMUM_DURATION: Duration = Duration.ofMinutes(1)
 
         /** The times an all-day event gets when it is turned into a timed one: 09:00 on its first day to 10:00 on its last. */
         const val DEFAULT_START_MINUTE = 9 * 60

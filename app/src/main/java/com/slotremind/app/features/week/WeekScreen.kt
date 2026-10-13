@@ -27,10 +27,12 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -48,7 +50,10 @@ import com.slotremind.app.model.signedInUser
 import com.slotremind.app.services.AgendaStore
 import com.slotremind.app.services.BannerDismissals
 import com.slotremind.app.services.CustomTabsBrowser
+import com.slotremind.app.services.LoadState
+import com.slotremind.app.ui.AfterNewTimetable
 import com.slotremind.app.ui.LocalDependencies
+import com.slotremind.app.ui.LocalEditors
 import com.slotremind.app.ui.LocalFormatters
 import com.slotremind.app.ui.LocalStrings
 import com.slotremind.app.ui.rememberNow
@@ -64,16 +69,19 @@ import kotlinx.coroutines.launch
  * `SyncCoordinator`'s refresh; a week further away is read when the user gets to it, without asking for a 42
  * sync. The title is the week's range. Over the grid sit the status line and, when the sync is paused or the
  * time zones differ, a banner whose buttons act through the stores: signing in to 42 again, or moving the server
- * to the device's zone. A block or an all-day chip opens its detail sheet. The bell (notification history) comes
- * with step 4d, the long press on an empty spot with step 4c.
+ * to the device's zone. A block or an all-day chip opens its detail sheet. A long press on an empty spot puts a
+ * placeholder there and offers what can be added: an event, a class in a timetable of that day, or a timetable
+ * first. The bell (notification history) comes with step 4d.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeekScreen() {
     val dependencies = LocalDependencies.current
+    val editors = LocalEditors.current
     val strings = LocalStrings.current
     val formatters = LocalFormatters.current
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val sessionState by dependencies.session.state.collectAsStateWithLifecycle()
     val agenda by dependencies.agenda.state.collectAsStateWithLifecycle()
     val kept by dependencies.banners.kept.collectAsStateWithLifecycle()
@@ -91,6 +99,9 @@ fun WeekScreen() {
     var selectedItem by rememberSaveable(stateSaver = AgendaItemSaver) { mutableStateOf<AgendaItem?>(null) }
     var bannerProgress by remember { mutableStateOf(WeekBannerProgress()) }
     var isRefreshing by remember { mutableStateOf(false) }
+    // The spot a long press is on, and — once the timetables are known — what its menu offers.
+    var pressedSlot by remember { mutableStateOf<GridSlot?>(null) }
+    var pressMenu by remember { mutableStateOf<LongPressMenu?>(null) }
 
     val current = remember(today, zone) { TimeRules.weekStart(today, zone) }
     val weekStart = selection.weekStart(current)
@@ -138,8 +149,44 @@ fun WeekScreen() {
         }
     }
 
+    // The menu on a pressed spot names the timetables of that day: read them once, before the first press.
+    LaunchedEffect(user?.id) {
+        if (user != null && dependencies.timetables.state.value.loadState == LoadState.Idle) dependencies.timetables.load()
+    }
+
     fun move(byWeeks: Int) {
         selection = selection.moved(byWeeks, current, zone)
+    }
+
+    /**
+     * A long press landed on an empty spot (docs/app-ios.md §4): the placeholder goes up at once, with a haptic,
+     * and the menu as soon as the timetables are known — they are read now when they are not yet, or could not be.
+     */
+    fun press(slot: GridSlot) {
+        pressedSlot = slot
+        pressMenu = null
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        dependencies.scope.launch {
+            if (dependencies.timetables.state.value.loadState != LoadState.Loaded) dependencies.timetables.load()
+            if (pressedSlot != slot) return@launch
+            val start = slot.start(layout)
+            val day = start.atZone(layout.zone).toLocalDate()
+            pressMenu = LongPressMenu(slot, start, LongPressMenu.timetables(day, dependencies.timetables.state.value.sets))
+        }
+    }
+
+    /** What the menu came to: an editor opens, or nothing; the placeholder goes either way. */
+    fun choose(choice: LongPressChoice) {
+        val menu = pressMenu
+        pressMenu = null
+        pressedSlot = null
+        if (menu == null) return
+        when (choice) {
+            LongPressChoice.AddEvent -> editors.newEvent(menu.start)
+            is LongPressChoice.AddClass -> editors.newWeeklyEvent(choice.timetable.id, menu.slot.classCell)
+            LongPressChoice.CreateTimetable -> editors.newTimetable(AfterNewTimetable.AddWeeklyEvent(menu.slot.classCell))
+            LongPressChoice.Dismissed -> Unit
+        }
     }
 
     /** From another week: back to this one. On this week: scroll to an hour before now (docs/app-ios.md §4). */
@@ -208,7 +255,7 @@ fun WeekScreen() {
                     }
                 },
                 actions = {
-                    TextButton(onClick = ::showToday, modifier = Modifier.testTag("week.today")) {
+                    TextButton(onClick = { showToday() }, modifier = Modifier.testTag("week.today")) {
                         Text(stringResource(R.string.today))
                     }
                 },
@@ -228,16 +275,24 @@ fun WeekScreen() {
             scrollMinute = null,
             isRefreshing = isRefreshing,
             onSelect = { selectedItem = it },
-            onRefresh = ::refresh,
-            onSignIn = ::signInAgain,
-            onSwitchTimeZone = ::switchTimeZone,
+            // Lambdas, not `::refresh` and the like: two references to a local function are equal whatever they
+            // captured, so a callback kept as "the latest one" (`rememberUpdatedState`, a `pointerInput` key)
+            // would stay the first one — with the first week's layout in it.
+            onRefresh = { refresh() },
+            onSignIn = { signInAgain() },
+            onSwitchTimeZone = { switchTimeZone(it) },
             onKeepTimeZone = { dependencies.banners.keepTimeZones(it) },
-            onSwipeWeeks = ::move,
+            onSwipeWeeks = { move(it) },
+            pressedSlot = pressedSlot,
+            onLongPress = { press(it) },
             modifier = Modifier.fillMaxSize().padding(padding),
         )
     }
     selectedItem?.let { item ->
         ItemDetailSheet(item = item, zone = zone, onDismiss = { selectedItem = null })
+    }
+    pressMenu?.let { menu ->
+        LongPressMenuSheet(menu = menu, zone = zone, onChoice = { choose(it) })
     }
 }
 
@@ -264,6 +319,8 @@ fun WeekContent(
     onSwitchTimeZone: (TimeZoneMismatch) -> Unit = {},
     onKeepTimeZone: (TimeZoneMismatch) -> Unit = {},
     onSwipeWeeks: (Int) -> Unit = {},
+    pressedSlot: GridSlot? = null,
+    onLongPress: (GridSlot) -> Unit = {},
 ) {
     Column(modifier = modifier.weekSwipes(onSwipeWeeks)) {
         WeekStatusBar(
@@ -284,6 +341,8 @@ fun WeekContent(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
             onSelect = onSelect,
+            pressedSlot = pressedSlot,
+            onLongPress = onLongPress,
         )
     }
 }

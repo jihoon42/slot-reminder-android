@@ -7,8 +7,10 @@ import kotlinx.serialization.Serializable
 
 /**
  * When a weekly cell is: the day of the week and wall-clock minutes after local midnight, in the zone the server
- * keeps for the user (data-model.md §4). A cell never runs past midnight.
+ * keeps for the user (data-model.md §4). A cell never runs past midnight. Not on the wire by itself — the server's
+ * cells are flat (`TimetableCell`) — but serializable, for the editor's draft that is kept across a process death.
  */
+@Serializable
 data class CellTime(
     /** ISO 8601: 1 = Monday … 7 = Sunday. */
     val weekday: Int,

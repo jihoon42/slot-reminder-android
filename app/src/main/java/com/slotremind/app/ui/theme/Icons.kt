@@ -1,6 +1,7 @@
 package com.slotremind.app.ui.theme
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -9,6 +10,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Event
@@ -110,10 +112,15 @@ object AppIcons {
     val previousWeek: ImageVector = Icons.Outlined.ChevronLeft
     val nextWeek: ImageVector = Icons.Outlined.ChevronRight
 
-    /** Timetable: the set's details; adding a set, a class or a cell; the day menu of a cell. */
+    /** Timetable: the set's details; adding a set, a class or a cell; the day menu of a cell; removing a cell. */
     val info: ImageVector = Icons.Outlined.Info
     val add: ImageVector = Icons.Outlined.Add
     val dayMenu: ImageVector = Icons.Outlined.UnfoldMore
+    val delete: ImageVector = Icons.Outlined.Delete
+
+    /** Android's own (app-android.md §3.2): back from a screen under a tab; closing an editor without saving. */
+    val back: ImageVector = Icons.AutoMirrored.Outlined.ArrowBack
+    val close: ImageVector = Icons.Outlined.Close
 
     /** The icon of an agenda item's kind (design.md §4.4): the grid, the Upcoming list and the detail sheet agree. */
     fun kind(kind: AgendaItem.Kind): ImageVector = when (kind) {

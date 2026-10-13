@@ -120,6 +120,7 @@ class JvmFormatters(override val locale: Locale = Locale.US) : Formatters {
         val weekday = 'E' in skeleton
         val day = 'd' in skeleton
         val time = 'j' in skeleton || 'h' in skeleton || 'H' in skeleton
+        val minutes = 'm' in skeleton
 
         /** "Mon, Oct 5", "Monday, October 5", "Sep 20, 2026", "Mon"; null when the skeleton has no date part. */
         fun dayPart(time: ZonedDateTime): String? {
@@ -137,9 +138,11 @@ class JvmFormatters(override val locale: Locale = Locale.US) : Formatters {
         /** "4:30 PM" or "16:30"; null when the skeleton has no time. */
         fun timePart(time: ZonedDateTime): String? {
             if (!this.time) return null
-            if (is24Hour) return String.format(locale, "%02d:%02d", time.hour, time.minute)
+            val period = if (time.hour < 12) "AM" else "PM"
             val hour = (time.hour + 11) % 12 + 1
-            return String.format(locale, "%d:%02d %s", hour, time.minute, if (time.hour < 12) "AM" else "PM")
+            if (!minutes) return if (is24Hour) String.format(locale, "%02d", time.hour) else "$hour $period"
+            if (is24Hour) return String.format(locale, "%02d:%02d", time.hour, time.minute)
+            return String.format(locale, "%d:%02d %s", hour, time.minute, period)
         }
     }
 

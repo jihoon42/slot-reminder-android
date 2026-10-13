@@ -39,6 +39,18 @@ class TimetableItemDraftTest {
         )
     }
 
+    // The timetable's days (Android: the two date pickers set them one at a time)
+
+    @Test
+    fun aFirstDayMovedPastTheLastTakesItAlong() {
+        val draft = TimetableSetDraft(name = "Fall", validFrom = LocalDate.of(2026, 9, 1), validTo = LocalDate.of(2026, 12, 20))
+        assertEquals(LocalDate.of(2026, 12, 20), draft.movingFirstDay(LocalDate.of(2026, 10, 1)).validTo)
+        val moved = draft.movingFirstDay(LocalDate.of(2027, 1, 5))
+        assertEquals(LocalDate.of(2027, 1, 5), moved.validFrom)
+        assertEquals(LocalDate.of(2027, 1, 5), moved.validTo)
+        assertTrue(moved.localErrors.period == null)
+    }
+
     // Minutes and the picker
 
     @Test
