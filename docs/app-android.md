@@ -42,7 +42,7 @@
 | 알림 | FCM. 채널 = 알림 종류(§5.3). Android 13+ `POST_NOTIFICATIONS`는 첫 아젠다 뒤 설명 화면과 함께 | iOS §5.3과 같은 타이밍 규칙 |
 | 테스트 | JUnit 4 + `kotlinx-coroutines-test` + OkHttp `MockWebServer`; 순수 함수는 테이블 테스트(iOS 테이블을 옮김); 스모크 1개(`androidTest`, 에뮬레이터에서 PR 전 로컬). CI는 ubuntu에서 `lint` + `test` + `assembleDebug` | macOS 분 10배 같은 제약이 없다. 에뮬레이터 CI 잡은 §12-6 |
 | 의존성 허용 집합 | AndroidX/Jetpack, Kotlin 공식(coroutines·serialization), OkHttp·Retrofit·MockWebServer(Square), Firebase Messaging(+`google-services` 플러그인), OpenAPI Generator 플러그인(택하면), `material-icons-extended`. **그 밖은 먼저 묻는다** | iOS "Apple 3개뿐"의 Android판. Square는 Google 샘플도 쓰는 사실상 표준 |
-| 이름·id | 표시 이름 `SlotRemind`, `applicationId`·`namespace` **`com.slotremind.app`**(iOS 번들 id와 같음), URL 스킴 `slotreminder` | 마법사가 넣은 `com.example.slotremind`는 1단계 **첫 커밋**에서 바꾼다 — Firebase·Play에 등록되는 값이라 뒤에는 비싸다 |
+| 이름·id | 표시 이름 `Telecadeta`, `applicationId`·`namespace` **`com.slotremind.app`**(iOS 번들 id와 같음), URL 스킴 `slotreminder` | 마법사가 넣은 `com.example.slotremind`는 1단계 **첫 커밋**에서 바꾼다 — Firebase·Play에 등록되는 값이라 뒤에는 비싸다 |
 
 ## 3. 관습 표 — iOS 결정 중 무엇을 지키고 무엇을 바꾸나
 
