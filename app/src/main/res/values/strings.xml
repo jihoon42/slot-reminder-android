@@ -2,7 +2,7 @@
     <!-- The app's name is a brand, the same in every language. Every shared word comes from strings_shared.xml,
          generated from the iOS String Catalog by scripts/sync-strings.py (docs/app-android.md §8); Android-only
          words go here, by hand, in the three languages. -->
-    <string name="app_name" translatable="false">SlotRemind</string>
+    <string name="app_name" translatable="false">Telecadeta</string>
     <!-- The arrow at the start of a bar that goes back to the screen before (iOS draws its own back button). -->
     <string name="back">Back</string>
     <!-- Quarter-hour picker: the label of the menu that picks the hour (iOS uses the system's time picker). -->
