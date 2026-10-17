@@ -109,7 +109,7 @@
 | `AgendaStoreTests` | `services/AgendaStoreTest` | 전부(`slept`는 가상 시계 `testScheduler.currentTime / 2000`) + Android 추가: `reset()` 전에 줄 서 있던 로드 |
 | `TimetableStoreTests` | `services/TimetableStoreTest` | 전부(`GatedTransport`는 `ScriptedServer.hold()`; 대본이 떨어진 요청은 599) |
 | `EventStoreTests` | `services/EventStoreTest` | 전부 |
-| `SettingsStoreTests` | `services/SettingsStoreTest` | 전부(0.5초는 가상 시간 `advanceTimeBy`; `flush`가 진행 중인 저장을 취소하지 않는 것도 여기) |
+| `SettingsStoreTests` | `services/SettingsStoreTest` | 전부(0.5초는 가상 시간 `advanceTimeBy`; `flush`가 진행 중인 저장을 취소하지 않는 것도 여기). 저장 중의 변경 케이스는 둘째 PUT을 `ScriptedServer.openUpTo`로 잡아 둔 채 단언한다 — `runTest`가 실제 I/O를 기다리는 동안 가상 시간을 건너뛰어 예약 저장이 아무 때나 깨기 때문(느린 CI에서 플레이크, 2026-10-17) |
 | `FeedStoreTests` | `services/FeedStoreTest` | 전부 |
 | `NotificationHistoryStoreTests` | `services/NotificationHistoryStoreTest` | 전부 |
 | `RouterTests` | `services/RouterTest` | 전부 |

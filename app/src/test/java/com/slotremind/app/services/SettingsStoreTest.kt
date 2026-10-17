@@ -154,18 +154,27 @@ class SettingsStoreTest {
 
     @Test
     fun aChangeMadeWhileASaveIsOutIsKeptAndGoesWithTheNextSave() = runTest {
-        val harness = Harness(this, listOf(json(200, "settings"), json(200, "settings-saved"), json(200, "settings-saved")), saveDelayMillis = 10).loaded()
+        val harness = Harness(this, listOf(json(200, "settings"), json(200, "settings-saved"), json(200, "settings-saved")), saveDelayMillis = 10_000).loaded()
         harness.server.hold()
         harness.store.update(SettingsStore.Section.KINDS) { it.copy(notifyEvaluationCreated = false) }
         val saving = launch { harness.store.flush() }
         runCurrent()
         harness.server.awaitRecorded(2)
+        // While the first save is out: shown at once, and a save of its own is scheduled.
         harness.store.update(SettingsStore.Section.KINDS) { it.copy(notifyConflict = false) }
-        harness.server.open()
+        assertEquals(false, harness.state.settings?.notifyConflict)
+        // The first save's answer comes in; the second save stays held. `runTest` skips the delay whenever the test
+        // waits for the server's thread, so that save may be sent at any point from here on — the server deciding
+        // which answers arrive is what keeps the test the same on a slow runner.
+        harness.server.openUpTo(2)
         saving.join()
         assertEquals("not overwritten by the first save's answer", false, harness.state.settings?.notifyConflict)
+        assertTrue("the second change is still to be saved", harness.state.isSaving)
+        harness.server.open()
         harness.store.flush()
         assertEquals("the fixture's canonical answer, once it is the last word", true, harness.state.settings?.notifyConflict)
+        assertEquals("one PUT per save", listOf("GET /v1/me/settings", "PUT /v1/me/settings", "PUT /v1/me/settings"), harness.server.paths)
+        assertFalse(harness.state.isSaving)
     }
 
     @Test
