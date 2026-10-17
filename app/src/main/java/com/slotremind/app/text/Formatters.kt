@@ -55,6 +55,9 @@ object Skeletons {
     /** "Dec 28, 2026 – Jan 3, 2027": the week title when a year has to be said; a set's period. */
     const val YEAR_MONTH_DAY = "yMMMd"
 
+    /** "October 2026": the month the Home tab's logtime is of. */
+    const val MONTH_YEAR = "yMMMM"
+
     /** "Mon": a column header. */
     const val WEEKDAY_SHORT = "EEE"
 

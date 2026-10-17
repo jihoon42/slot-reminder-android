@@ -146,6 +146,12 @@ object SampleAgenda {
         return pattern.at(1, 180) to pattern.at(1, 240)
     }
 
+    /** Friday's 15-minute slot window of the week, an hour past the origin: the slot left open during the week's exam (`SampleExams`). */
+    fun fridaySlot(weekStart: Instant, originHour: Int, zone: ZoneId): Pair<Instant, Instant> {
+        val pattern = Pattern(weekStart, originHour, zone)
+        return pattern.at(4, 60) to pattern.at(4, 75)
+    }
+
     /** The moment previews are drawn at: Wednesday 2026-10-07, 10:20 in `zone` — inside the pattern when it hangs on the default origin of 09:00. */
     fun previewNow(zone: ZoneId): Instant = LocalDateTime.of(2026, 10, 7, 10, 20).atZone(zone).toInstant()
 
@@ -228,25 +234,25 @@ object SampleAgenda {
      * what ends when the item begins is no conflict. All-day events never are one (`schedule.Collides`,
      * data-model.md §6): they stay in the agenda and out of `conflicts`.
      */
-    fun withConflicts(items: List<AgendaItem>): List<AgendaItem> {
-        val candidates = items.mapNotNull { item ->
+    fun withConflicts(items: List<AgendaItem>): List<AgendaItem> = items.map { item ->
+        when (item) {
+            is Evaluation -> item.copy(conflicts = conflicts(item.beginAt, item.endAt, items))
+            is SlotWindow -> item.copy(conflicts = conflicts(item.beginAt, item.endAt, items))
+            is ClassOccurrence, is PersonalEvent -> item
+        }
+    }
+
+    /** The classes and events among `items` that overlap `[begin, end)`, as the server lists them on a 42 item — an exam's too (`SampleExams`). */
+    fun conflicts(begin: Instant, end: Instant, among: List<AgendaItem>): List<ConflictRef> =
+        among.mapNotNull { item ->
             when (item) {
                 is ClassOccurrence -> ConflictRef(ConflictRef.Kind.CLASS_OCCURRENCE, item.itemId, item.title, item.startsAt, item.endsAt)
                 is PersonalEvent -> if (item.isAllDay) null else ConflictRef(ConflictRef.Kind.EVENT, item.id, item.title, item.startsAt, item.endsAt)
                 is Evaluation, is SlotWindow -> null
             }
         }
-        fun conflicts(begin: Instant, end: Instant): List<ConflictRef> =
-            candidates.filter { it.startsAt.isBefore(end) && begin.isBefore(it.endsAt) }
-                .sortedWith(compareBy<ConflictRef> { it.startsAt }.thenBy { it.kind != ConflictRef.Kind.CLASS_OCCURRENCE }.thenBy { it.id ?: 0 })
-        return items.map { item ->
-            when (item) {
-                is Evaluation -> item.copy(conflicts = conflicts(item.beginAt, item.endAt))
-                is SlotWindow -> item.copy(conflicts = conflicts(item.beginAt, item.endAt))
-                is ClassOccurrence, is PersonalEvent -> item
-            }
-        }
-    }
+            .filter { it.startsAt.isBefore(end) && begin.isBefore(it.endsAt) }
+            .sortedWith(compareBy<ConflictRef> { it.startsAt }.thenBy { it.kind != ConflictRef.Kind.CLASS_OCCURRENCE }.thenBy { it.id ?: 0 })
 
     /** The server's order: start, then class, event, evaluation, slot window. */
     fun ordered(items: List<AgendaItem>): List<AgendaItem> = items.sortedWith(compareBy<AgendaItem> { it.startsAt }.thenBy { rank(it) })

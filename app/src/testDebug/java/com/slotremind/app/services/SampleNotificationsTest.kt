@@ -39,12 +39,13 @@ class SampleNotificationsTest {
     /** Wednesday 2026-10-07 12:00 KST. */
     private val now: Instant = october(7, 12)
     private val ids = SampleNotifications.EvaluationIds(cached = 101, fetched = 202)
+    private val examId = 303L
 
     // ---------------------------------------------------------------- Notifications
 
     @Test
     fun fortyFiveNotificationsNewestFirstEveryKindAndStatusIdsCountingDown() {
-        val all = SampleNotifications.notifications(now, ids)
+        val all = SampleNotifications.notifications(now, ids, examId)
         assertEquals(SampleNotifications.COUNT, all.size)
         assertEquals((0 until 45).map { 9000L - it }, all.map { it.id })
         assertTrue(all.zipWithNext().all { (a, b) -> a.scheduledFor.isAfter(b.scheduledFor) })
@@ -60,40 +61,46 @@ class SampleNotificationsTest {
 
     @Test
     fun theEvaluationIdsAlternateBetweenOneInTheLoadedAgendaAndOneToFetchOtherKindsCarryTheirOwnData() {
-        val items = SampleNotifications.notifications(now, ids)
+        val items = SampleNotifications.notifications(now, ids, examId)
         val evaluationKinds = setOf(
             NotificationItem.Kind.EVALUATION_REMINDER, NotificationItem.Kind.EVALUATION_CREATED, NotificationItem.Kind.CONFLICT,
             NotificationItem.Kind.EVALUATION_RESCHEDULED, NotificationItem.Kind.EVALUATION_CANCELLED,
         )
+        val examKinds = setOf(NotificationItem.Kind.EXAM_REMINDER, NotificationItem.Kind.EXAM_CONFLICT, NotificationItem.Kind.EXAM_SLOT_OPEN)
+        val cycle = SampleNotifications.kinds.size
         for ((index, item) in items.withIndex()) {
-            if (item.kind in evaluationKinds) {
-                assertEquals("item $index", if ((index / 8) % 2 == 0) ids.cached else ids.fetched, item.evaluationId)
+            val kind = checkNotNull(item.kind) { "item $index" }
+            if (kind in evaluationKinds) {
+                assertEquals("item $index", if ((index / cycle) % 2 == 0) ids.cached else ids.fetched, item.evaluationId)
             } else {
                 assertNull("item $index", item.evaluationId)
             }
-            assertEquals("item $index", item.kind == NotificationItem.Kind.SLOT_REMINDER, item.slotWindowBegin != null)
-            assertEquals("item $index", item.kind == NotificationItem.Kind.SLOT_REMINDER, item.slotWindowEnd != null)
+            assertEquals("item $index", kind in examKinds, item.examId == examId)
+            val hasWindow = kind == NotificationItem.Kind.SLOT_REMINDER || kind == NotificationItem.Kind.EXAM_SLOT_OPEN
+            assertEquals("item $index", hasWindow, item.slotWindowBegin != null)
+            assertEquals("item $index", hasWindow, item.slotWindowEnd != null)
         }
         assertEquals(ids.cached, items[0].evaluationId)
-        assertEquals(ids.fetched, items[8].evaluationId)
+        assertEquals(ids.fetched, items[cycle].evaluationId)
+        assertEquals("an exam_slot_open row opens its exam", PushRoute.Exam(examId), PushRoute.from(items[10]))
     }
 
     @Test
     fun pagesTheDefault30Then15NextOffsetUntilTheEndTheLimitClampedToTheServersBounds() {
-        val first = SampleNotifications.page(now, null, null, ids)
+        val first = SampleNotifications.page(now, null, null, ids, examId)
         assertEquals(30, first.items.size)
         assertEquals(30, first.nextOffset)
-        val second = SampleNotifications.page(now, 30, 30, ids)
+        val second = SampleNotifications.page(now, 30, 30, ids, examId)
         assertEquals(15, second.items.size)
         assertNull(second.nextOffset)
         assertEquals("no gap, no overlap", 8971L, first.items.last().id)
         assertEquals(8970L, second.items.first().id)
-        val small = SampleNotifications.page(now, 10, 40, ids)
+        val small = SampleNotifications.page(now, 10, 40, ids, examId)
         assertEquals(5, small.items.size)
         assertNull(small.nextOffset)
-        assertEquals(45, SampleNotifications.page(now, 500, 0, ids).items.size)
-        assertEquals(1, SampleNotifications.page(now, 0, 0, ids).items.size)
-        assertTrue(SampleNotifications.page(now, 30, 100, ids).items.isEmpty())
+        assertEquals(45, SampleNotifications.page(now, 500, 0, ids, examId).items.size)
+        assertEquals(1, SampleNotifications.page(now, 0, 0, ids, examId).items.size)
+        assertTrue(SampleNotifications.page(now, 30, 100, ids, examId).items.isEmpty())
     }
 
     // ---------------------------------------------------------------- Settings
@@ -288,6 +295,17 @@ class SampleNotificationsTest {
         assertEquals(PushRoute.Day(nextWeek.atZone(Zones.seoul).toLocalDate()), server.pushNotice("daily_digest")?.route)
         assertEquals(PushRoute.Login, server.pushNotice("intra_token_invalid")?.route)
         assertNull(server.pushNotice("weekly_report"))
+        // The exam kinds (1.1) point at next week's Friday exam, which is ahead and in the Home tab's range.
+        val exam = SampleExams.examId(nextWeek)
+        assertEquals(exam, server.notificationExam)
+        for (kind in listOf("exam_reminder", "exam_conflict", "exam_slot_open")) {
+            assertEquals(kind, PushRoute.Exam(exam), server.pushNotice(kind)?.route)
+        }
+        assertEquals(NotificationItem.Kind.EXAM_REMINDER, server.pushNotice("exam_reminder")?.kind)
+        val (examBegin, examEnd) = SampleExams.bounds(nextWeek, server.originHour, Zones.seoul)
+        assertTrue(examBegin.isAfter(now))
+        assertTrue("inside the Home tab's sixty days", examEnd.isBefore(now.plusSeconds(60 * 86_400)))
+        assertTrue(server.notificationEvaluations.cached != exam)
         // The window is the one the agenda serves for that week.
         val agenda = SampleAgenda.agenda(nextWeek, TimeRules.weekStart(nextWeek, 1, Zones.seoul), now, server.originHour, Zones.seoul, lastSyncAt = null).items
         assertEquals(begin, Router.slotWindow(begin, end, agenda)?.beginAt)

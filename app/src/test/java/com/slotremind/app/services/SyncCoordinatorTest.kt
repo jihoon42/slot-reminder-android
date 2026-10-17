@@ -91,6 +91,34 @@ class SyncCoordinatorTest {
     }
 
     @Test
+    fun theForegroundReadsTheHomeTabAgainOnceItHasBeenReadAndALogoutForgetsIt() = runTest {
+        val server = ScriptedServer()
+            .on("GET", "/v1/me", json(200, "me"), json(200, "me"))
+            .on("POST", "/v1/me/sync", json(202, "sync-not-requested"), json(202, "sync-not-requested"))
+            .on("GET", "/v1/me/agenda", json(200, "agenda"), json(200, "agenda"))
+            .on("GET", "/v1/me/logtime", json(200, "logtime"), json(200, "logtime-no-cap"))
+            .on("GET", "/v1/me/exams", json(200, "exams"), json(200, "exams-empty"))
+            .on("POST", "/v1/auth/logout", status(204))
+        val dependencies = dependencies(server, signedIn = true)
+        // Not read yet: the foreground leaves the Home tab alone — it reads itself when it is entered.
+        dependencies.coordinator.foregrounded()
+        eventually { dependencies.agenda.state.value.weeks.size == 4 }
+        assertEquals(LoadState.Idle, dependencies.home.state.value.loadState)
+        assertTrue(server.paths.none { it == "GET /v1/me/logtime" })
+
+        dependencies.home.load()
+        assertEquals(listOf(7301L, 7302L), dependencies.home.examsOnHand.map { it.id })
+        dependencies.coordinator.foregrounded()
+        eventually { dependencies.home.state.value.exams?.items?.isEmpty() == true }
+        assertEquals("the second read's month", null, dependencies.home.state.value.logtime?.dailyCapHours)
+        assertEquals(2, server.paths.count { it == "GET /v1/me/logtime" })
+
+        dependencies.session.logOut()
+        eventually { dependencies.home.state.value.loadState == LoadState.Idle && dependencies.agenda.state.value.weeks.isEmpty() }
+        assertTrue(dependencies.home.examsOnHand.isEmpty())
+    }
+
+    @Test
     fun signedOutTheForegroundDoesNothing() = runTest {
         val server = ScriptedServer()
         val dependencies = dependencies(server, signedIn = false)

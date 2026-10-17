@@ -30,6 +30,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.slotremind.app.features.home.HomeScreen
+import com.slotremind.app.features.home.LogtimeDaysScreen
 import com.slotremind.app.features.settings.SettingsScreen
 import com.slotremind.app.features.timetable.TimetableListScreen
 import com.slotremind.app.features.timetable.TimetableSetScreen
@@ -40,8 +42,12 @@ import com.slotremind.app.ui.LocalEditors
 import com.slotremind.app.ui.theme.AppIcons
 import kotlinx.serialization.Serializable
 
-/** The top-level destinations: the four tabs of docs/app-ios.md §4, as type-safe routes (app-android.md §2). */
+/** The top-level destinations: the five tabs of docs/app-ios.md §4, as type-safe routes (app-android.md §2). */
 sealed interface Tab {
+    /** A graph (1.1): the home ([HomeRoute]) and, under it, the daily totals ([LogtimeDaysRoute]). */
+    @Serializable
+    data object Home : Tab
+
     @Serializable
     data object Week : Tab
 
@@ -58,6 +64,7 @@ sealed interface Tab {
 
 /** What the bar shows for each tab, in the order of app-ios.md §4 (icons: app-android.md §3.4). */
 private enum class TabItem(val route: Tab, @param:StringRes val label: Int, val icon: ImageVector) {
+    HOME(Tab.Home, R.string.home, AppIcons.home),
     WEEK(Tab.Week, R.string.week, AppIcons.week),
     UPCOMING(Tab.Upcoming, R.string.upcoming, AppIcons.upcoming),
     TIMETABLE(Tab.Timetable, R.string.timetable, AppIcons.timetable),
@@ -68,10 +75,11 @@ private enum class TabItem(val route: Tab, @param:StringRes val label: Int, val 
 }
 
 /**
- * The four tabs — Week · Upcoming · Timetable · Settings — in a bottom `NavigationBar` with the labels always
- * shown (docs/app-android.md §3.2), each a top-level destination of one `NavHost`; the Timetable tab has a set's
- * screen under its list. The editors are full-screen dialog destinations of the same `NavHost`, over whichever
- * tab asked for one (`LocalEditors`). The Settings tab has its step-3 sections; the rest of it arrives with 4d.
+ * The five tabs — Home · Week · Upcoming · Timetable · Settings — in a bottom `NavigationBar` with the labels
+ * always shown (docs/app-android.md §3.2), each a top-level destination of one `NavHost`; the Home tab has the daily
+ * totals under it and the Timetable tab a set's screen under its list. The editors are full-screen dialog
+ * destinations of the same `NavHost`, over whichever tab asked for one (`LocalEditors`). The Settings tab has its
+ * step-3 sections; the rest of it arrives with 4d.
  */
 @Composable
 fun MainTabView() {
@@ -118,10 +126,19 @@ fun MainTabView() {
         ) { innerPadding ->
             NavHost(
                 navController = navController,
-                startDestination = Tab.Week,
+                startDestination = Tab.Home,
                 // The bar's inset is spent here: a screen's own scaffold does not pad for it again.
                 modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
             ) {
+                navigation<Tab.Home>(startDestination = HomeRoute) {
+                    composable<HomeRoute> { HomeScreen(onOpenDailyTotals = { navController.navigate(LogtimeDaysRoute) }) }
+                    composable<LogtimeDaysRoute> { entry ->
+                        LogtimeDaysScreen(
+                            // Only from the screen itself: a second tap must not take the home too.
+                            onBack = { if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack() },
+                        )
+                    }
+                }
                 composable<Tab.Week> { WeekScreen() }
                 composable<Tab.Upcoming> { UpcomingScreen() }
                 navigation<Tab.Timetable>(startDestination = TimetableListRoute) {

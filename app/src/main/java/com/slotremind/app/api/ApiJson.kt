@@ -3,6 +3,7 @@ package com.slotremind.app.api
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import kotlinx.serialization.KSerializer
@@ -83,8 +84,43 @@ fun parseApiDate(text: String): LocalDate? =
         null
     }
 
+/**
+ * A month of the spec — the logtime's `month` — as `YYYY-MM` and nothing else: a one-digit month or a day after it
+ * are refused (iOS `LocalDate(firstDayOfMonth:)`). A response with one that is not cannot be shown, and does not
+ * decode.
+ */
+object YearMonthSerializer : KSerializer<YearMonth> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("java.time.YearMonth", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): YearMonth {
+        val text = decoder.decodeString()
+        return parseApiMonth(text) ?: throw SerializationException("not a YYYY-MM month: $text")
+    }
+
+    override fun serialize(encoder: Encoder, value: YearMonth) {
+        encoder.encodeString(MONTH_FORMAT.format(value))
+    }
+
+    private val MONTH_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuu-MM")
+}
+
+/** `YYYY-MM` and nothing else, as [YearMonthSerializer] reads it; null for anything looser. */
+fun parseApiMonth(text: String): YearMonth? {
+    if (!MONTH_SHAPE.matches(text)) return null
+    return try {
+        YearMonth.parse(text)
+    } catch (_: DateTimeParseException) {
+        null
+    }
+}
+
+private val MONTH_SHAPE = Regex("^[0-9]{4}-(0[1-9]|1[0-2])$")
+
 /** An `Instant` field of an API type. */
 typealias ApiInstant = @Serializable(with = InstantSerializer::class) Instant
+
+/** A `YYYY-MM` field of an API type. */
+typealias ApiYearMonth = @Serializable(with = YearMonthSerializer::class) YearMonth
 
 /** A `LocalDate` field of an API type. */
 typealias ApiDate = @Serializable(with = LocalDateSerializer::class) LocalDate

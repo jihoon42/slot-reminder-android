@@ -15,8 +15,8 @@ class SpecOperationsTest {
     private val spec: Map<String, Boolean> by lazy { readOperations(specFile()) }
 
     @Test
-    fun theSpecHasThirtyFiveOperations() {
-        assertEquals(35, spec.size)
+    fun theSpecHasThirtySevenOperations() {
+        assertEquals(37, spec.size)
     }
 
     @Test

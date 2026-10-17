@@ -122,15 +122,18 @@ class JvmFormatters(override val locale: Locale = Locale.US) : Formatters {
         val time = 'j' in skeleton || 'h' in skeleton || 'H' in skeleton
         val minutes = 'm' in skeleton
 
-        /** "Mon, Oct 5", "Monday, October 5", "Sep 20, 2026", "Mon"; null when the skeleton has no date part. */
+        /** "Mon, Oct 5", "Monday, October 5", "Sep 20, 2026", "October 2026", "Mon"; null when the skeleton has no date part. */
         fun dayPart(time: ZonedDateTime): String? {
             val parts = mutableListOf<String>()
             if (weekday) {
                 parts += time.dayOfWeek.getDisplayName(if (weekdayWide) TextStyle.FULL else TextStyle.SHORT, locale)
             }
+            val monthName = if (monthWide) time.month.getDisplayName(TextStyle.FULL, locale) else time.monthShort()
             if (month && day) {
-                val monthName = if (monthWide) time.month.getDisplayName(TextStyle.FULL, locale) else time.monthShort()
                 parts += "$monthName ${time.dayOfMonth}" + if (year) ", ${time.year}" else ""
+            } else if (month) {
+                // A month on its own: no comma before the year ("October 2026").
+                parts += monthName + if (year) " ${time.year}" else ""
             }
             return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")
         }

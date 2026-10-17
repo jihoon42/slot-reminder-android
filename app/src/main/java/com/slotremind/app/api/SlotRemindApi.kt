@@ -4,9 +4,11 @@ import com.slotremind.app.model.Agenda
 import com.slotremind.app.model.Device
 import com.slotremind.app.model.DeviceInput
 import com.slotremind.app.model.Evaluation
+import com.slotremind.app.model.ExamList
 import com.slotremind.app.model.Feed
 import com.slotremind.app.model.FeedCreated
 import com.slotremind.app.model.FeedInput
+import com.slotremind.app.model.LogtimeMonth
 import com.slotremind.app.model.NotificationPage
 import com.slotremind.app.model.NotificationSettings
 import com.slotremind.app.model.PersonalEvent
@@ -61,7 +63,7 @@ data class HealthStatus(
 )
 
 /**
- * The 35 operations of `api/openapi.yaml` 0.1.0, one function per `operationId` with that name, over Retrofit
+ * The 37 operations of `api/openapi.yaml` 0.1.0, one function per `operationId` with that name, over Retrofit
  * (docs/app-android.md §2): the `model/` types are the bodies, `ApiJson` reads and writes them, instants go on the
  * query line as RFC 3339 (`Instant.toString()`, what the server reads). Every call answers a `Response` so that one
  * place — `apiCall` — turns a status the call did not want into an `ApiFailure`.
@@ -138,6 +140,15 @@ interface SlotRemindApi {
 
     @GET("me/slots/windows")
     suspend fun listSlotWindows(@Query("from") from: Instant, @Query("to") to: Instant): Response<List<SlotWindow>>
+
+    // ---------------------------------------------------------------- logtime, exams (1.1)
+
+    /** @param month `YYYY-MM` in the campus zone; the current month there when null. */
+    @GET("me/logtime")
+    suspend fun getLogtime(@Query("month") month: String? = null): Response<LogtimeMonth>
+
+    @GET("me/exams")
+    suspend fun listExams(@Query("from") from: Instant, @Query("to") to: Instant): Response<ExamList>
 
     // ---------------------------------------------------------------- sync
 

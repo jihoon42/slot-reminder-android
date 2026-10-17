@@ -3,6 +3,7 @@ package com.slotremind.app.features.notifications
 import com.slotremind.app.R
 import com.slotremind.app.model.ApiFailure
 import com.slotremind.app.model.NotificationItem
+import com.slotremind.app.model.PushRoute
 import com.slotremind.app.text.Formatters
 import com.slotremind.app.text.Skeletons
 import com.slotremind.app.text.Strings
@@ -22,13 +23,25 @@ object NotificationText {
         NotificationItem.Status.CANCELLED -> strings.get(R.string.cancelled)
     }
 
-    /** Why a notification's evaluation could not be opened: `NotFound` is the one answer with a meaning of its own here (the history and a tapped push alike). */
-    fun lookupMessage(failure: ApiFailure, strings: Strings): String =
+    /**
+     * Why what a notification is about could not be opened (the history and a tapped push alike): `NotFound` is
+     * the one answer with a meaning of its own here, said for the exam or the evaluation the route names.
+     */
+    fun lookupMessage(failure: ApiFailure, strings: Strings, route: PushRoute? = null): String =
         if (failure == ApiFailure.NotFound) {
-            strings.get(R.string.this_evaluation_is_no_longer_on_the_serv)
+            if (route is PushRoute.Exam) strings.get(R.string.this_exam_is_no_longer_on_the_server) else strings.get(R.string.this_evaluation_is_no_longer_on_the_serv)
         } else {
             failure.message(strings)
         }
+
+    /** The kinds whose icon is in the conflict colour: a conflict, and a slot open during an exam (design.md §4.4). */
+    fun isWarning(kind: NotificationItem.Kind?): Boolean = when (kind) {
+        NotificationItem.Kind.CONFLICT, NotificationItem.Kind.EXAM_CONFLICT, NotificationItem.Kind.EXAM_SLOT_OPEN -> true
+        NotificationItem.Kind.EVALUATION_CREATED, NotificationItem.Kind.EVALUATION_CANCELLED, NotificationItem.Kind.EVALUATION_RESCHEDULED,
+        NotificationItem.Kind.EVALUATION_REMINDER, NotificationItem.Kind.SLOT_REMINDER, NotificationItem.Kind.DAILY_DIGEST,
+        NotificationItem.Kind.INTRA_TOKEN_INVALID, NotificationItem.Kind.EXAM_REMINDER, null,
+        -> false
+    }
 
     /** "4:30 PM": when the notification was, or is, due; the day is the section's. */
     fun time(instant: Instant, zone: ZoneId, formatters: Formatters): String =

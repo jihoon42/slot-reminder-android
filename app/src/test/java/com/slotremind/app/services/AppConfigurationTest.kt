@@ -48,7 +48,7 @@ class AppConfigurationTest {
         assertEquals("https", url.scheme)
         assertEquals("api.slotremind.com", url.host)
         assertEquals("/v1", url.path)
-        assertEquals("1.0", AppConfiguration.version)
-        assertEquals("1", AppConfiguration.build)
+        assertEquals("1.1", AppConfiguration.version)
+        assertEquals("2", AppConfiguration.build)
     }
 }

@@ -7,6 +7,7 @@ import com.slotremind.app.model.Agenda
 import com.slotremind.app.model.AgendaItem
 import com.slotremind.app.model.ApiFailure
 import com.slotremind.app.model.Evaluation
+import com.slotremind.app.model.Exam
 import com.slotremind.app.model.PushRoute
 import com.slotremind.app.model.SlotWindow
 import com.slotremind.app.support.ScriptedServer
@@ -30,18 +31,18 @@ import org.junit.rules.TemporaryFolder
 
 /**
  * iOS `RouterTests`: where a notification's evaluation is found (docs/app-ios.md §4, §12-1) — in the agenda on
- * hand, else on the server in the month after the notification, cancelled ones included — and a slot reminder's
- * window as what remains of it now.
+ * hand, else on the server in the month after the notification, cancelled ones included — a slot reminder's
+ * window as what remains of it now, and an exam (1.1) among the exams on hand, else on the server the same way.
  */
 class RouterTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    inner class Harness(responses: List<ScriptedServer.Scripted>) {
+    inner class Harness(responses: List<ScriptedServer.Scripted>, exams: List<Exam> = emptyList()) {
         val server = ScriptedServer(responses)
         val api = ScriptedServer.api(server, { "fixture-session-token" })
         val agenda = AgendaStore(api, AgendaCache(File(folder.root, UUID.randomUUID().toString())), now = { Users.fixedNow }, zone = { Zones.seoul })
-        val router = Router(api, agenda, now = { Users.fixedNow }, zone = { Zones.seoul })
+        val router = Router(api, agenda, examsOnHand = { exams }, now = { Users.fixedNow }, zone = { Zones.seoul })
 
         val items: List<AgendaItem>
             get() = agenda.state.value.allItems
@@ -189,5 +190,38 @@ class RouterTest {
         assertNull("nothing left to book: a plain row", Router.remainingSlotWindow(october(7, 10), october(7, 11), items, october(7, 11), Zones.seoul))
         assertNull("booked or closed: not in the agenda", Router.remainingSlotWindow(october(7, 10), october(7, 11), emptyList(), october(7, 9), Zones.seoul))
         assertTrue(Router.LOOK_AHEAD.toDays() == 30L && Router.LOOK_BEHIND.toDays() == 1L)
+    }
+
+    // ---------------------------------------------------------------- Exams (1.1)
+
+    private val examOnHand = Exam(
+        id = 7302, name = "Exam Rank 03", beginAt = Instant.ofEpochSecond(1_792_649_600), endAt = Instant.ofEpochSecond(1_792_664_000),
+        location = null, campusId = null, conflicts = emptyList(), openSlotWindows = emptyList(),
+    )
+
+    @Test
+    fun anExamTheHomeTabHasOnHandIsAnsweredWithoutACall() = runTest {
+        val harness = Harness(emptyList(), exams = listOf(examOnHand))
+        assertEquals(examOnHand, harness.router.exam(7302, anchor).getOrThrow())
+        assertEquals(Router.Resolution.Exam(examOnHand), harness.router.resolve(PushRoute.Exam(7302), anchor))
+        assertTrue(harness.server.recorded.isEmpty())
+    }
+
+    @Test
+    fun otherwiseTheServerIsAskedForTheDayBeforeThroughTheMonthAfterAndTheExamPickedById() = runTest {
+        val harness = Harness(listOf(json(200, "exams")))
+        val found = harness.router.exam(7301, anchor).getOrThrow()
+        assertEquals("Exam Rank 02", found.name)
+        assertTrue(found.hasConflict && found.hasOpenSlots)
+        assertEquals(listOf("GET /v1/me/exams"), harness.server.paths)
+        assertEquals(mapOf("from" to "2026-10-05T20:00:00Z", "to" to "2026-11-05T20:00:00Z"), harness.server.query(0))
+    }
+
+    @Test
+    fun anExamTheServerDoesNotListIsNotFoundTheFailuresComeBackAsSuch() = runTest {
+        assertEquals(Router.Resolution.NotFound, Harness(listOf(json(200, "exams"))).router.resolve(PushRoute.Exam(1), anchor))
+        assertEquals(Router.Resolution.Failed(ApiFailure.Network), Harness(listOf(networkFailure)).router.resolve(PushRoute.Exam(7301), anchor))
+        assertEquals(Router.Resolution.Failed(ApiFailure.ServiceUnavailable), Harness(listOf(status(503))).router.resolve(PushRoute.Exam(7301), anchor))
+        assertEquals(Router.Resolution.NotFound, Harness(listOf(json(200, "exams-disabled"))).router.resolve(PushRoute.Exam(7301), anchor))
     }
 }

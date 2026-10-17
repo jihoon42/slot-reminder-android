@@ -18,7 +18,11 @@ import okhttp3.ResponseBody.Companion.toResponseBody
  * A scripted server (docs/app-ios.md §9, iOS `FakeTransport`): an OkHttp interceptor that answers every request
  * with the next scripted response and records what was sent. A request with nothing left to answer fails as an
  * unexpected response. [hold] keeps every request waiting until [open], for what a store does with an answer that
- * arrives after a reset (iOS `GatedTransport`).
+ * arrives after a reset (iOS `GatedTransport`); [openUpTo] lets the first requests through and keeps holding the
+ * ones after them, so that a test decides which answer a store sees next whatever the threads do.
+ *
+ * Requests are counted as they arrive (their index in [recorded]), and a held request waits on a latch of its own
+ * number: what [open] and [openUpTo] release is a number, not a latch a thread may not have reached yet.
  */
 class ScriptedServer(responses: List<Scripted> = emptyList()) : Interceptor {
     sealed interface Scripted {
@@ -42,12 +46,12 @@ class ScriptedServer(responses: List<Scripted> = emptyList()) : Interceptor {
     private val routes = mutableMapOf<String, MutableList<Scripted>>()
     private val recordedRequests = mutableListOf<Recorded>()
 
-    @Volatile
-    private var gate: CountDownLatch? = null
+    /** The requests held back: those numbered from [holdFrom] (null: none) up to, not including, [holdTo]. */
+    private var holdFrom: Int? = null
+    private var holdTo: Int = Int.MAX_VALUE
 
-    /** How many of the requests to come the gate holds; null for all of them. */
-    @Volatile
-    private var held: Int? = null
+    /** The latch of each held request, by its number; made when the request arrives or when it is released, whichever is first. */
+    private val latches = mutableMapOf<Int, CountDownLatch>()
 
     val recorded: List<Recorded>
         @Synchronized get() = recordedRequests.toList()
@@ -71,22 +75,46 @@ class ScriptedServer(responses: List<Scripted> = emptyList()) : Interceptor {
         kotlinx.serialization.json.Json.parseToJsonElement(checkNotNull(recorded[index].body) { "request $index had no body" }) as kotlinx.serialization.json.JsonObject
 
     /** Holds the requests to come until [open]. */
+    @Synchronized
     fun hold() {
-        held = null
-        gate = CountDownLatch(1)
+        holdFrom = recordedRequests.size
+        holdTo = Int.MAX_VALUE
     }
 
     /** Holds the next `count` requests until [open]; the ones after them go through. */
+    @Synchronized
     fun holdNext(count: Int) {
-        held = count
-        gate = CountDownLatch(1)
+        holdFrom = recordedRequests.size
+        holdTo = recordedRequests.size + count
     }
 
     /** Lets every request through, the ones waiting and the ones to come. */
+    @Synchronized
     fun open() {
-        gate?.countDown()
-        gate = null
-        held = null
+        latches.values.forEach { it.countDown() }
+        holdFrom = null
+    }
+
+    /**
+     * Lets the first `count` requests through — waiting or still to arrive — and keeps holding every request after
+     * them until [open]: for a test that needs one answer in and the next one not yet.
+     */
+    @Synchronized
+    fun openUpTo(count: Int) {
+        for (number in 0 until count) latch(number).countDown()
+        holdFrom = count
+        if (holdTo < count) holdTo = Int.MAX_VALUE
+    }
+
+    @Synchronized
+    private fun latch(number: Int): CountDownLatch = latches.getOrPut(number) { CountDownLatch(1) }
+
+    /** The latch request `number` waits on, or null when it is not held. */
+    @Synchronized
+    private fun gateFor(number: Int): CountDownLatch? {
+        val from = holdFrom ?: return null
+        if (number < from || number >= holdTo) return null
+        return latch(number)
     }
 
     /** Waits (real time) until `count` requests have reached this server: what a held request needs before the next step. */
@@ -98,15 +126,6 @@ class ScriptedServer(responses: List<Scripted> = emptyList()) : Interceptor {
                 Thread.sleep(5)
             }
         }
-    }
-
-    @Synchronized
-    private fun takeGate(): CountDownLatch? {
-        val gate = gate ?: return null
-        val left = held ?: return gate
-        if (left <= 0) return null
-        held = left - 1
-        return gate
     }
 
     /**
@@ -132,15 +151,16 @@ class ScriptedServer(responses: List<Scripted> = emptyList()) : Interceptor {
             body.writeTo(buffer)
             buffer.readUtf8()
         }
-        synchronized(this) {
+        val number = synchronized(this) {
             recordedRequests += Recorded(
                 method = request.method,
                 path = request.url.encodedPath + (request.url.encodedQuery?.let { "?$it" } ?: ""),
                 authorization = request.header("Authorization"),
                 body = body,
             )
+            recordedRequests.size - 1
         }
-        takeGate()?.await()
+        gateFor(number)?.await()
         return when (val scripted = next(request.method, request.url.encodedPath)) {
             // Loud in a failure message, and not a network failure: a test's script ran out.
             null -> response(chain, UNEXPECTED_STATUS, null)

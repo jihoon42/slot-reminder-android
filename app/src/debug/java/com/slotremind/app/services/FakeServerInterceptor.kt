@@ -3,6 +3,7 @@ package com.slotremind.app.services
 import com.slotremind.app.api.ApiJson
 import com.slotremind.app.api.LoginCodeBody
 import com.slotremind.app.api.UserPatch
+import com.slotremind.app.api.parseApiMonth
 import com.slotremind.app.api.parseRfc3339
 import com.slotremind.app.model.ApiError
 import com.slotremind.app.model.Device
@@ -54,7 +55,8 @@ import okio.Buffer
  * so what the Timetable tab changes is what the grid shows next. Its events live in memory the same way
  * ([FakeEventServer]), its notification settings and feeds too ([FakeSettingsServer], [FakeFeedServer]), its
  * notification history is [SampleNotifications], and deleting the account starts it over. Its device
- * registrations are kept per account with the server's checks.
+ * registrations are kept per account with the server's checks. The Home tab's month of logtime is [SampleLogtime]
+ * and its exams [SampleExams], both read as of the server's start and on for both accounts (1.1).
  *
  * @param now the moment the server starts: the history hangs on it, and the origin hour is taken from it.
  * @param zone the device's zone, which the sample week is laid out in.
@@ -77,6 +79,9 @@ class FakeServerInterceptor(
 
     /** The evaluations the notifications point at: Monday's of this week, which the app has loaded, and Monday's three weeks on, which it has not. */
     val notificationEvaluations: SampleNotifications.EvaluationIds
+
+    /** The exam the exam notifications point at (1.1): next week's Friday exam, always ahead and so in the range the Home tab asks for. */
+    val notificationExam: Long
 
     /** What changes while the app runs. */
     private class State(
@@ -105,6 +110,7 @@ class FakeServerInterceptor(
             cached = SampleAgenda.evaluationId(thisWeek, 1),
             fetched = SampleAgenda.evaluationId(TimeRules.weekStart(thisWeek, 3, zone), 1),
         )
+        notificationExam = SampleExams.examId(TimeRules.weekStart(thisWeek, 1, zone))
         val sets = SampleTimetables.sets(now, originHour, zone)
         // The student's all-day events were stored in the zone the account has on the server at launch.
         val studentZone = runCatching { ZoneId.of(studentZoneId) }.getOrDefault(zone)
@@ -130,7 +136,7 @@ class FakeServerInterceptor(
      * `uiTestOpenPush <kind>`: the payload a push of that kind carries, pointing at what this server has — this
      * week's Monday evaluation for the evaluation kinds and the conflict (in the agenda the app loads), next week's
      * Tuesday window for the slot reminder (always ahead, so something of it can be booked), next Monday for the
-     * digest. null for a kind the server does not send.
+     * digest, next week's Friday exam for the exam kinds (1.1). null for a kind the server does not send.
      */
     fun pushNotice(kind: String): PushNotice? {
         val known = NotificationItem.Kind.fromWire(kind) ?: return null
@@ -148,6 +154,13 @@ class FakeServerInterceptor(
             }
             NotificationItem.Kind.DAILY_DIGEST -> data["date"] = DateTimeFormatter.ISO_LOCAL_DATE.format(nextWeek.atZone(zone).toLocalDate())
             NotificationItem.Kind.INTRA_TOKEN_INVALID -> data["action"] = "login"
+            NotificationItem.Kind.EXAM_REMINDER, NotificationItem.Kind.EXAM_CONFLICT -> data["exam_id"] = notificationExam.toString()
+            NotificationItem.Kind.EXAM_SLOT_OPEN -> {
+                data["exam_id"] = notificationExam.toString()
+                val (begin, end) = SampleAgenda.fridaySlot(nextWeek, originHour, zone)
+                data["window_begin"] = SampleNotifications.iso(begin)
+                data["window_end"] = SampleNotifications.iso(end)
+            }
         }
         return PushNotice.fromData(data)
     }
@@ -175,10 +188,12 @@ class FakeServerInterceptor(
             path == "/me/sync" && !isDemo && (request.method == "POST" || request.method == "GET") -> syncStatus(request, isRequest = request.method == "POST")
             request.method == "GET" && path == "/me/agenda" -> agenda(request, isDemo)
             request.method == "GET" && path == "/me/evaluations" -> evaluations(request, isDemo)
+            request.method == "GET" && path == "/me/logtime" -> logtime(request)
+            request.method == "GET" && path == "/me/exams" -> exams(request, isDemo)
             request.method == "GET" && path == "/me/settings" -> json(request, HttpURLConnection.HTTP_OK, com.slotremind.app.model.NotificationSettings.serializer(), synchronized(lock) { state(isDemo).settings.settings })
             request.method == "PUT" && path == "/me/settings" -> replaceSettings(request, isDemo)
             request.method == "GET" && path == "/me/notifications" -> {
-                val page = SampleNotifications.page(startedAt, integer(request, "limit"), integer(request, "offset"), notificationEvaluations)
+                val page = SampleNotifications.page(startedAt, integer(request, "limit"), integer(request, "offset"), notificationEvaluations, notificationExam)
                 json(request, HttpURLConnection.HTTP_OK, com.slotremind.app.model.NotificationPage.serializer(), page)
             }
             parts.size == 3 && parts[0] == "me" && parts[1] == "devices" -> devices(request, parts[2], isDemo)
@@ -261,6 +276,33 @@ class FakeServerInterceptor(
             ).items.filterIsInstance<Evaluation>()
         }
         return json(request, HttpURLConnection.HTTP_OK, ListSerializer(Evaluation.serializer()), evaluations)
+    }
+
+    // ---------------------------------------------------------------- Logtime, exams (1.1)
+
+    /** `getLogtime`: the sample month for the current month, an empty one for any other, 400 for a month that is not `YYYY-MM`. */
+    private fun logtime(request: Request): Response {
+        val requested = request.url.queryParameter("month")
+        val month = requested?.let { parseApiMonth(it) ?: return validation(request, mapOf("month" to "YYYY-MM")) }
+        val served = SampleLogtime.month(month, clock(), startedAt, zone)
+        return json(request, HttpURLConnection.HTTP_OK, com.slotremind.app.model.LogtimeMonth.serializer(), served)
+    }
+
+    /** `listExams`: the exam of every week the range touches, with what the account's agenda holds overlapping it. */
+    private fun exams(request: Request, isDemo: Boolean): Response {
+        val from = instant(request, "from")
+        val to = instant(request, "to")
+        if (from == null || to == null || !from.isBefore(to)) return error(request, HttpURLConnection.HTTP_BAD_REQUEST, ApiError.Code.VALIDATION, "range")
+        val list = synchronized(lock) {
+            val state = state(isDemo)
+            val items = SampleAgenda.agenda(
+                from = from, to = to, now = clock(), originHour = originHour, zone = zone,
+                login = if (isDemo) SampleAgenda.DEMO_LOGIN else SampleAgenda.STUDENT_LOGIN, lastSyncAt = null,
+                timetables = state.timetables.sets, events = state.events.events(from, to),
+            ).items
+            SampleExams.list(from, to, asOf = startedAt, originHour = originHour, zone = zone, items = items)
+        }
+        return json(request, HttpURLConnection.HTTP_OK, com.slotremind.app.model.ExamList.serializer(), list)
     }
 
     // ---------------------------------------------------------------- Settings
