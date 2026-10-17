@@ -1,5 +1,6 @@
 package com.slotremind.app.features.widget
 
+import com.slotremind.app.model.WidgetSnapshot
 import com.slotremind.app.support.JvmFormatters
 import com.slotremind.app.support.Users
 import com.slotremind.app.support.XmlStrings
@@ -71,7 +72,7 @@ class WidgetTextTest {
         val content = content(WidgetState.SignedOut)
         val expected = WidgetContent(
             symbol = WidgetSymbol.SIGNED_OUT, label = "Not signed in", title = "Sign in", day = null,
-            detail = "Open the app to sign in.", hasConflict = false, link = "slotreminder://week",
+            detail = "Open the app to sign in.", hasConflict = false, detailDescription = null, link = "slotreminder://week",
         )
         assertEquals(expected, content)
     }
@@ -81,7 +82,7 @@ class WidgetTextTest {
         val content = content(WidgetState.Evaluation(thursday, isUnderWay = false))
         val expected = WidgetContent(
             symbol = WidgetSymbol.EVALUATION, label = "Next evaluation", title = "Philosophers", day = null,
-            detail = "Thu 2:00 PM · Eval", hasConflict = false, link = "slotreminder://week?day=2026-10-08",
+            detail = "Thu 2:00 PM · Eval", hasConflict = false, detailDescription = null, link = "slotreminder://week?day=2026-10-08",
         )
         assertEquals(expected, content)
     }
@@ -94,6 +95,7 @@ class WidgetTextTest {
         assertEquals("Now · Def", content.detail)
         assertEquals(null, content.day)
         assertTrue(content.hasConflict)
+        assertEquals("Now · Def, Conflict", content.detailDescription)
         assertEquals("slotreminder://week?day=2026-10-07", content.link)
     }
 
@@ -111,7 +113,7 @@ class WidgetTextTest {
         val two = content(WidgetState.OpenSlots(2, window))
         val expected = WidgetContent(
             symbol = WidgetSymbol.SLOT_WINDOW, label = "No evaluation", title = "2 open slots", day = null,
-            detail = "Thu, 2:00 – 4:00 PM", hasConflict = false, link = "slotreminder://week?day=2026-10-08",
+            detail = "Thu, 2:00 – 4:00 PM", hasConflict = false, detailDescription = null, link = "slotreminder://week?day=2026-10-08",
         )
         assertEquals(expected, two)
         assertEquals("1 open slot", content(WidgetState.OpenSlots(1, window)).title)

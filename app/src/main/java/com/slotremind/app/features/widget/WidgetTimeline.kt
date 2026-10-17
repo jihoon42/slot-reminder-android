@@ -1,6 +1,7 @@
 package com.slotremind.app.features.widget
 
 import com.slotremind.app.model.AppLink
+import com.slotremind.app.model.WidgetSnapshot
 import java.time.Instant
 import java.time.ZoneId
 

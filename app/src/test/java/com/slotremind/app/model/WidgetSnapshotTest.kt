@@ -1,11 +1,5 @@
-package com.slotremind.app.features.widget
+package com.slotremind.app.model
 
-import com.slotremind.app.model.AgendaItem
-import com.slotremind.app.model.ClassOccurrence
-import com.slotremind.app.model.ConflictRef
-import com.slotremind.app.model.Evaluation
-import com.slotremind.app.model.PersonalEvent
-import com.slotremind.app.model.SlotWindow
 import com.slotremind.app.support.Users
 import com.slotremind.app.support.Zones
 import java.time.Instant

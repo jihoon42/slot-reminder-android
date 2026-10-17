@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The dark values of res/values/tokens.xml (docs/design.md §4.1): what DarkTokens and the dark Material 3 scheme hold. -->
+<resources>
+    <color name="widget_background">#FF141218</color>
+    <color name="widget_accent">#FF7D7AFF</color>
+    <color name="widget_conflict_badge">#FFFF453A</color>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The three colours the widget's resources need (docs/design.md §4.1; app-android.md §3.3 "위젯"): the accent and
+     the conflict badge of ui/theme/Tokens.kt, and the background Theme.kt's Material 3 scheme draws behind every
+     screen — spelled again here because a RemoteViews layout and its drawables resolve colours from resources when the
+     launcher inflates them, for its light or dark configuration, and cannot read Kotlin. values-night holds the dark
+     values. WidgetTokensTest keeps both files equal to the Kotlin: change Tokens.kt, change them. -->
+<resources>
+    <color name="widget_background">#FFFEF7FF</color>
+    <color name="widget_accent">#FF5856D6</color>
+    <color name="widget_conflict_badge">#FFFF3B30</color>
+</resources>

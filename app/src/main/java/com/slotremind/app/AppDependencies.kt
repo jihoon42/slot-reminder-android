@@ -28,6 +28,8 @@ import com.slotremind.app.services.SettingsStore
 import com.slotremind.app.services.SyncCoordinator
 import com.slotremind.app.services.TimetableStore
 import com.slotremind.app.services.UserProfileCache
+import com.slotremind.app.services.WidgetSnapshotStore
+import com.slotremind.app.widget.SlotRemindWidget
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -42,7 +44,7 @@ import okhttp3.Interceptor
  * ties the session to the rest and to the process lifecycle.
  *
  * [make] is the live app: the server from `BuildConfig`, the Keystore-encrypted secret store, DataStore, the agenda
- * cache in `filesDir`. The Debug fake server builds its own set with [assemble] (`UiTestMode`).
+ * cache and the widget's snapshot in `filesDir`. The Debug fake server builds its own set with [assemble] (`UiTestMode`).
  *
  * @property apiBaseUrl what the Settings tab shows as the server.
  */
@@ -81,6 +83,8 @@ class AppDependencies(
                 sessionApi = { token -> ApiClientFactory.make(baseUrl, AuthInterceptor({ token }, {})) },
                 profiles = UserProfileCache(dataStore),
                 cache = AgendaCache.inFilesDir(context.filesDir),
+                // The widget is drawn again after every write (app-android.md §4 "위젯").
+                widget = WidgetSnapshotStore.inFilesDir(context.filesDir) { SlotRemindWidget.refresh(context) },
                 baseUrl = baseUrl,
                 scope = scope,
                 preferredLanguages = { languageTags(context) },
@@ -91,7 +95,7 @@ class AppDependencies(
          * The stores around a vault, a client and the two caches. The profile is restored here, once, blocking —
          * before anything is drawn, so that a relaunch shows the signed-in app at once (docs/app-ios.md §5.1).
          *
-         * @param interceptors what the debug fake server puts after the auth interceptor; empty in the live app.
+         * @param widget where the agenda store leaves the widget's snapshot; null where there is no widget to feed.
          */
         @Suppress("LongParameterList")
         fun assemble(
@@ -100,6 +104,7 @@ class AppDependencies(
             sessionApi: (token: String) -> SlotRemindApi,
             profiles: UserProfileCache,
             cache: AgendaCache,
+            widget: WidgetSnapshotStore? = null,
             baseUrl: String,
             scope: CoroutineScope,
             preferredLanguages: () -> List<String>,
@@ -118,14 +123,14 @@ class AppDependencies(
                 preferredLanguages = preferredLanguages,
                 now = now,
             )
-            val agenda = AgendaStore(api, cache, now, zone)
+            val agenda = AgendaStore(api, cache, now, zone, widget)
             val timetables = TimetableStore(api, agenda, scope)
             val events = EventStore(api, agenda, scope)
             val settings = SettingsStore(api, scope)
             val feeds = FeedStore(api)
             val notifications = NotificationHistoryStore(api)
             val home = HomeStore(api, now, zone)
-            val coordinator = SyncCoordinator(session, agenda, timetables, events, settings, feeds, notifications, home, scope)
+            val coordinator = SyncCoordinator(session, agenda, timetables, events, settings, feeds, notifications, home, widget, scope)
             return AppDependencies(
                 session = session,
                 agenda = agenda,

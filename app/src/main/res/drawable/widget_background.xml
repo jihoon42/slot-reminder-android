@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's container (app-android.md §4 "위젯"): the app's background colour (res/values/tokens.xml) with the
+     system's widget corner radius on Android 12+ (res/values-v31/dimens.xml) and 16dp before it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_background" />
+    <corners android:radius="@dimen/widget_corner_radius" />
+</shape>

@@ -11,8 +11,10 @@ import com.slotremind.app.features.settings.SettingsText
 import com.slotremind.app.features.timetable.TimetableText
 import com.slotremind.app.features.week.WeekStatusText
 import com.slotremind.app.features.week.WeekText
+import com.slotremind.app.features.widget.WidgetText
 import com.slotremind.app.model.CellTime
 import com.slotremind.app.model.SlotWindow
+import com.slotremind.app.model.WidgetSnapshot
 import com.slotremind.app.text.Strings
 import java.time.Instant
 import java.time.LocalDate
@@ -56,6 +58,40 @@ class FormattersIcuTest {
         val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
         val configuration = Configuration(context.resources.configuration).apply { setLocale(locale) }
         return AndroidStrings(context.createConfigurationContext(configuration).resources)
+    }
+
+    /** iOS `WidgetTextTests` (docs/app-ios.md §4.1): the widget's evaluation time, its day and clock apart, and a window's range. */
+    @Test
+    fun theWidgetSaysWhenAnEvaluationBeginsAndTheRangeOfAWindowInTheLanguage() {
+        val now = at(7, 12)
+        fun evaluation(start: Instant) = WidgetSnapshot.Evaluation(
+            id = 1, projectName = "Philosophers", role = WidgetSnapshot.Role.CORRECTOR, beginAt = start, endAt = start.plusSeconds(1800), hasConflict = false,
+        )
+        val thursday = evaluation(at(8, 14))
+        assertEquals("Thu 2:00 PM", plain(WidgetText.time(thursday, now, seoul, formatters(en))))
+        val korean = seen("widget time ko", WidgetText.time(thursday, now, seoul, formatters(ko)))
+        assertTrue(korean, korean.contains("목") && korean.contains("2:00"))
+        val french = seen("widget time fr", WidgetText.time(thursday, now, seoul, formatters(fr)))
+        assertTrue(french, french.contains("jeu.") && french.contains("14:00"))
+
+        val aWeekOn = evaluation(at(14, 9, 30))
+        assertEquals("Oct 14, 9:30 AM", plain(seen("widget time en, a week on", WidgetText.time(aWeekOn, now, seoul, formatters(en)))))
+        val koreanTime = seen("widget time ko, a week on", WidgetText.time(aWeekOn, now, seoul, formatters(ko)))
+        assertTrue(koreanTime, koreanTime.contains("10월 14일") && koreanTime.contains("9:30"))
+        val koreanDay = seen("widget day ko", WidgetText.day(aWeekOn, now, seoul, formatters(ko)))
+        assertTrue(koreanDay, koreanDay.contains("10월 14일") && !koreanDay.contains("9:30"))
+        val koreanClock = seen("widget clock ko", WidgetText.clock(aWeekOn, seoul, formatters(ko)))
+        assertTrue(koreanClock, koreanClock.contains("9:30") && !koreanClock.contains("14일"))
+        val frenchDay = seen("widget day fr", WidgetText.day(aWeekOn, now, seoul, formatters(fr)))
+        assertTrue(frenchDay, frenchDay.contains("14 oct.") && !frenchDay.contains("09:30"))
+        assertEquals("09:30", WidgetText.clock(aWeekOn, seoul, formatters(fr)))
+
+        val window = WidgetSnapshot.SlotWindow(at(8, 14), at(8, 16))
+        assertEquals("Thu, 2:00 – 4:00 PM", plain(WidgetText.range(window, seoul, formatters(en))))
+        val koreanRange = seen("widget range ko", WidgetText.range(window, seoul, formatters(ko)))
+        assertTrue(koreanRange, koreanRange.contains("목") && koreanRange.contains("2:00") && koreanRange.contains("4:00"))
+        val frenchRange = seen("widget range fr", WidgetText.range(window, seoul, formatters(fr)))
+        assertTrue(frenchRange, frenchRange.contains("jeu.") && frenchRange.contains("14:00") && frenchRange.contains("16:00"))
     }
 
     @Test

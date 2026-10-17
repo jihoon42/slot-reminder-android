@@ -9,6 +9,7 @@ import com.slotremind.app.model.SyncState
 import com.slotremind.app.model.TimeRules
 import com.slotremind.app.model.TimeZoneMismatch
 import com.slotremind.app.model.User
+import com.slotremind.app.model.WidgetSnapshot
 import com.slotremind.app.support.ScriptedServer
 import com.slotremind.app.support.Users
 import com.slotremind.app.support.Zones
@@ -50,13 +51,14 @@ class AgendaStoreTest {
         responses: List<ScriptedServer.Scripted>,
         root: File = File(folder.root, UUID.randomUUID().toString()),
         zone: ZoneId = Zones.seoul,
+        widget: WidgetSnapshotStore? = null,
     ) {
         val server = ScriptedServer(responses)
         val cache = AgendaCache(root)
         var now: Instant = fixedNow
         var unauthorizedCalls = 0
         val api = ScriptedServer.api(server, { "fixture-session-token" }, { unauthorizedCalls += 1 })
-        val store = AgendaStore(api, cache, now = { now }, zone = { zone })
+        val store = AgendaStore(api, cache, now = { now }, zone = { zone }, widget = widget)
 
         val state: AgendaStore.State
             get() = store.state.value
@@ -66,8 +68,16 @@ class AgendaStoreTest {
             get() = (scope.testScheduler.currentTime / AgendaStore.SYNC_POLL_INTERVAL_MILLIS).toInt()
     }
 
-    private fun TestScope.harness(vararg responses: ScriptedServer.Scripted, root: File? = null, zone: ZoneId = Zones.seoul) =
-        if (root == null) Harness(this, responses.toList(), zone = zone) else Harness(this, responses.toList(), root, zone)
+    private fun TestScope.harness(
+        vararg responses: ScriptedServer.Scripted,
+        root: File? = null,
+        zone: ZoneId = Zones.seoul,
+        widget: WidgetSnapshotStore? = null,
+    ) = if (root == null) {
+        Harness(this, responses.toList(), zone = zone, widget = widget)
+    } else {
+        Harness(this, responses.toList(), root, zone, widget)
+    }
 
     // ---------------------------------------------------------------- Loading
 
@@ -316,6 +326,28 @@ class AgendaStoreTest {
         assertEquals(SyncState.Unknown, harness.state.syncState)
         assertTrue(harness.state.weeks.isEmpty())
         assertFalse(harness.state.isLoading)
+    }
+
+    @Test
+    fun theWidgetSnapshotIsWrittenAfterTheCacheAndAfterTheServerAndRemovedByAReset() = runTest {
+        var drawn = 0
+        val widget = WidgetSnapshotStore(File(folder.root, "widget-${UUID.randomUUID()}"), refreshWidget = { drawn += 1 })
+        val harness = harness(json(202, "sync-not-requested"), json(200, "agenda"), widget = widget)
+        harness.store.refresh(user, AgendaStore.Trigger.LAUNCH)
+        assertEquals(WidgetSnapshot.of(harness.state.allItems, fixedNow), widget.read())
+        assertEquals("one write: nothing was cached yet", 1, drawn)
+
+        // A new store over the same cache: the restored weeks reach the widget before the server answers, then the answer.
+        val again = harness(json(202, "sync-not-requested"), json(200, "agenda"), root = harness.cache.root, widget = widget)
+        again.store.refresh(user, AgendaStore.Trigger.FOREGROUND)
+        assertEquals(3, drawn)
+        assertEquals(WidgetSnapshot.of(again.state.allItems, fixedNow), widget.read())
+
+        again.store.reset()
+        assertNull(widget.read())
+        assertEquals(4, drawn)
+        again.store.reset()
+        assertEquals("nothing to remove, nothing to draw", 4, drawn)
     }
 
     @Test

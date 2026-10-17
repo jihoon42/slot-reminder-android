@@ -2,6 +2,7 @@ package com.slotremind.app.features.widget
 
 import com.slotremind.app.R
 import com.slotremind.app.model.TimeRules
+import com.slotremind.app.model.WidgetSnapshot
 import com.slotremind.app.text.Formatters
 import com.slotremind.app.text.Skeletons
 import com.slotremind.app.text.Strings
@@ -18,6 +19,9 @@ enum class WidgetSymbol { EVALUATION, SLOT_WINDOW, SIGNED_OUT }
  * @property day the day on its own line over [detail] — "Oct 14" — for an evaluation a week or more away; null
  *   when the detail says the day itself ("Thu 2:00 PM · Eval") or has none.
  * @property hasConflict whether the conflict badge follows the detail.
+ * @property detailDescription what a screen reader says for the detail line when the badge is there — the line and
+ *   the badge's word, "Thu 2:00 PM · Eval, Conflict" (iOS's VoiceOver label "Conflict" on the badge); null when the
+ *   line says it all.
  * @property link what a tap opens (`WidgetLink`).
  */
 data class WidgetContent(
@@ -27,6 +31,7 @@ data class WidgetContent(
     val day: String?,
     val detail: String,
     val hasConflict: Boolean,
+    val detailDescription: String?,
     val link: String,
 )
 
@@ -94,6 +99,7 @@ object WidgetText {
                 day = null,
                 detail = strings.get(R.string.open_the_app_to_sign_in),
                 hasConflict = false,
+                detailDescription = null,
                 link = link,
             )
             is WidgetState.Evaluation -> {
@@ -122,6 +128,7 @@ object WidgetText {
                     day = day,
                     detail = detail,
                     hasConflict = evaluation.hasConflict,
+                    detailDescription = if (evaluation.hasConflict) formatters.list(listOf(detail, strings.get(R.string.conflict))) else null,
                     link = link,
                 )
             }
@@ -132,6 +139,7 @@ object WidgetText {
                 day = null,
                 detail = state.next?.let { range(it, zone, formatters) } ?: strings.get(R.string.no_open_slots_in_the_next_two_days),
                 hasConflict = false,
+                detailDescription = null,
                 link = link,
             )
         }

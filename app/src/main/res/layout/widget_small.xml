@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small widget (docs/app-ios.md §4.1, design.md §4.2; app-android.md §4 "위젯"): a head of symbol and label at
+     the top and, at the bottom, the title over the detail line (and the day line over that when the date is said
+     apart) — iOS's VStack with its spacer; spacing in multiples of four. Themed with the app's theme so that the text
+     colours and the token colours of res/values/tokens.xml come out light or dark for the launcher's configuration.
+     The defaults below are the gallery's sample (previewLayout on Android 12+, the state of the iOS gallery); the app
+     replaces every one of them when it draws (WidgetViews). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:theme="@style/Theme.SlotRemind">
+
+    <!-- The head: the state's symbol (16dp, its own tint) as the label's start drawable. -->
+    <TextView
+        android:id="@+id/widget_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:drawableStart="@drawable/ic_widget_evaluation"
+        android:drawablePadding="4dp"
+        android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:text="@string/next_evaluation"
+        android:textAppearance="@style/TextAppearance.SlotRemind.Widget.Caption" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="bottom"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="@string/widget_preview_project"
+            android:textAppearance="@style/TextAppearance.SlotRemind.Widget.Title" />
+
+        <TextView
+            android:id="@+id/widget_day"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.SlotRemind.Widget.Caption"
+            android:visibility="gone" />
+
+        <!-- The detail line; the conflict badge (12dp) goes in as its end drawable when the server found one, and
+             the badge's word into its description. -->
+        <TextView
+            android:id="@+id/widget_detail"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:drawablePadding="4dp"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:maxLines="2"
+            android:text="@string/widget_preview_when"
+            android:textAppearance="@style/TextAppearance.SlotRemind.Widget.Caption" />
+    </LinearLayout>
+</LinearLayout>

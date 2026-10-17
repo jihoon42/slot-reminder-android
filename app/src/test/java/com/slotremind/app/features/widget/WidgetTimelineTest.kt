@@ -1,6 +1,7 @@
 package com.slotremind.app.features.widget
 
 import com.slotremind.app.model.LoginLink
+import com.slotremind.app.model.WidgetSnapshot
 import com.slotremind.app.support.Users
 import com.slotremind.app.support.Zones
 import java.time.Instant

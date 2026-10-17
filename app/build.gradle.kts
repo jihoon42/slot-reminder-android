@@ -44,10 +44,13 @@ android {
     }
     lint {
         // Warnings fail the build (docs/app-android.md §10). Versions are raised on purpose in
-        // gradle/libs.versions.toml, so "a newer version is available" is not a finding.
+        // gradle/libs.versions.toml, so "a newer version is available" is not a finding. IconXmlAndPng: the launcher
+        // icon is an adaptive XML in mipmap-anydpi beside the legacy PNGs by design (app-android.md §3.3); lint exempts
+        // only mipmap-anydpi-v26, which minSdk 26 makes obsolete (ObsoleteSdkInt), and the check only wakes up with a
+        // bitmap drawable folder — the widget's drawable-nodpi preview, since 2026-10-18.
         warningsAsErrors = true
         abortOnError = true
-        disable += listOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
+        disable += listOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable", "IconXmlAndPng")
     }
 }
 

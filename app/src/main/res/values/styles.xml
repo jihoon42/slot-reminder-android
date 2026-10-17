@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The widget's text (docs/design.md §4.2 "위젯"; app-android.md §3.5): the platform's Material text appearances
+         stand in for the Material 3 scale a RemoteViews layout cannot use — iOS `headline` as Subhead (16sp) at the
+         medium weight, `caption` as Caption (12sp, the secondary text colour). The sizes are the parents'; nothing
+         here names one. Resolved against Theme.SlotRemind, which the widget's layout is inflated with. -->
+    <style name="TextAppearance.SlotRemind.Widget.Title" parent="android:TextAppearance.Material.Subhead">
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="TextAppearance.SlotRemind.Widget.Caption" parent="android:TextAppearance.Material.Caption" />
+</resources>

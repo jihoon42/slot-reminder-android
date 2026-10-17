@@ -1,7 +1,5 @@
-package com.slotremind.app.features.widget
+package com.slotremind.app.model
 
-import com.slotremind.app.model.AgendaItem
-import com.slotremind.app.model.TimeRules
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Duration
@@ -22,8 +20,6 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonUnquotedLiteral
 import kotlinx.serialization.json.jsonPrimitive
-import com.slotremind.app.model.Evaluation as AgendaEvaluation
-import com.slotremind.app.model.SlotWindow as AgendaSlotWindow
 
 /** An instant as the iOS snapshot writes a `Date` (`secondsSince1970`): epoch seconds, with a fraction when there is one. */
 typealias EpochSeconds = @Serializable(with = EpochSecondsSerializer::class) Instant
@@ -33,7 +29,8 @@ typealias EpochSeconds = @Serializable(with = EpochSecondsSerializer::class) Ins
  * "위젯"): the evaluations ahead, the open slot windows of the next two days and when the agenda they come from was
  * read. The widget reads nothing else — no token, no network — and no snapshot at all means nobody is signed in.
  * The same JSON as the iOS app's (`WidgetSnapshot.swift`): the Swift property names as keys, instants as epoch
- * seconds, a missing project left out.
+ * seconds, a missing project left out. A model of its own, apart from the agenda's: the file's shape must not move
+ * when the API's types do. The module's `Evaluation` and `SlotWindow` are the agenda's; the nested ones are this file's.
  */
 @Serializable
 data class WidgetSnapshot(
@@ -70,9 +67,9 @@ data class WidgetSnapshot(
         ;
 
         companion object {
-            fun of(role: AgendaEvaluation.Role): Role = when (role) {
-                AgendaEvaluation.Role.CORRECTOR -> CORRECTOR
-                AgendaEvaluation.Role.CORRECTED -> CORRECTED
+            fun of(role: com.slotremind.app.model.Evaluation.Role): Role = when (role) {
+                com.slotremind.app.model.Evaluation.Role.CORRECTOR -> CORRECTOR
+                com.slotremind.app.model.Evaluation.Role.CORRECTED -> CORRECTED
             }
         }
     }
@@ -110,8 +107,8 @@ data class WidgetSnapshot(
          */
         fun of(items: List<AgendaItem>, now: Instant): WidgetSnapshot {
             val horizon = now.plus(SLOT_HORIZON)
-            val evaluations = items.filterIsInstance<AgendaEvaluation>()
-                .filter { it.status == AgendaEvaluation.Status.SCHEDULED && it.endAt.isAfter(now) }
+            val evaluations = items.filterIsInstance<com.slotremind.app.model.Evaluation>()
+                .filter { it.status == com.slotremind.app.model.Evaluation.Status.SCHEDULED && it.endAt.isAfter(now) }
                 .map {
                     Evaluation(
                         id = it.id,
@@ -124,7 +121,7 @@ data class WidgetSnapshot(
                 }
                 .sortedWith(compareBy({ it.beginAt }, { it.id }))
                 .take(EVALUATION_LIMIT)
-            val slotWindows = items.filterIsInstance<AgendaSlotWindow>()
+            val slotWindows = items.filterIsInstance<com.slotremind.app.model.SlotWindow>()
                 .filter { it.endAt.isAfter(now) && it.beginAt.isBefore(horizon) }
                 .map { SlotWindow(it.beginAt, it.endAt) }
                 .sortedWith(compareBy({ it.beginAt }, { it.endAt }))

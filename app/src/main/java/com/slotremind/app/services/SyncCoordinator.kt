@@ -23,7 +23,11 @@ import kotlinx.coroutines.launch
  *
  * It listens to `ProcessLifecycleOwner` ([attach]): `ON_START` is the foreground, `ON_STOP` the background
  * (app-android.md §3.2). The Custom Tab of a login is another activity, so the app goes through both while the
- * user is on the 42 page; the stores are built for that (`SessionStore`).
+ * user is on the 42 page; the stores are built for that (`SessionStore`). Both hooks also have the home-screen
+ * widget drawn again (app-android.md §4 "위젯"): it has no timeline, so the moments the user is about to see it —
+ * leaving the app — and may have left it stale — coming back — are when it is told the time.
+ *
+ * @param widget the widget's snapshot store, drawn again at the foreground and the background; null in most tests.
  */
 class SyncCoordinator(
     private val session: SessionStore,
@@ -34,6 +38,7 @@ class SyncCoordinator(
     private val feeds: FeedStore,
     private val notifications: NotificationHistoryStore,
     private val home: HomeStore,
+    private val widget: WidgetSnapshotStore?,
     private val scope: CoroutineScope,
 ) : DefaultLifecycleObserver {
     init {
@@ -63,8 +68,9 @@ class SyncCoordinator(
         backgrounded()
     }
 
-    /** The app came to the front (or was started): the session, the language, the agenda, and the Home tab if it has been read. */
+    /** The app came to the front (or was started): the widget, the session, the language, the agenda, and the Home tab if it has been read. */
     fun foregrounded() {
+        widget?.refresh()
         scope.launch {
             session.refresh()
             session.syncLocale()
@@ -77,8 +83,9 @@ class SyncCoordinator(
         }
     }
 
-    /** The app left the front: a settings change still waiting goes out now. */
+    /** The app left the front: a settings change still waiting goes out now, and the widget is drawn for this moment. */
     fun backgrounded() {
+        widget?.refresh()
         scope.launch { settings.flush() }
     }
 
