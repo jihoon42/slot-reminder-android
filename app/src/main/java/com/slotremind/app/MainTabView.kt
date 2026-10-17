@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.FloatingWindow
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -30,8 +32,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.slotremind.app.features.feeds.FeedDetailScreen
+import com.slotremind.app.features.feeds.FeedsScreen
 import com.slotremind.app.features.home.HomeScreen
 import com.slotremind.app.features.home.LogtimeDaysScreen
+import com.slotremind.app.features.notifications.NotificationHistoryScreen
+import com.slotremind.app.features.settings.LeadsKind
+import com.slotremind.app.features.settings.LeadsPickerScreen
 import com.slotremind.app.features.settings.SettingsScreen
 import com.slotremind.app.features.timetable.TimetableListScreen
 import com.slotremind.app.features.timetable.TimetableSetScreen
@@ -48,6 +55,7 @@ sealed interface Tab {
     @Serializable
     data object Home : Tab
 
+    /** A graph: the grid ([WeekRoute]) and, under it, the notification history ([NotificationHistoryRoute]). */
     @Serializable
     data object Week : Tab
 
@@ -58,8 +66,17 @@ sealed interface Tab {
     @Serializable
     data object Timetable : Tab
 
+    /** A graph: the list ([SettingsRoute]) and, under it, the reminder picker ([LeadsPickerRoute]) and the feeds ([FeedsRoute], [FeedDetailRoute]). */
     @Serializable
     data object Settings : Tab
+}
+
+/**
+ * Back from a screen under a tab, only when that screen is the one in front: a second tap on its arrow, arriving
+ * while it is already on its way out, must not take the screen under it too.
+ */
+private fun NavController.leave(entry: NavBackStackEntry) {
+    if (currentBackStackEntry?.id == entry.id) popBackStack()
 }
 
 /** What the bar shows for each tab, in the order of app-ios.md §4 (icons: app-android.md §3.4). */
@@ -77,9 +94,9 @@ private enum class TabItem(val route: Tab, @param:StringRes val label: Int, val 
 /**
  * The five tabs — Home · Week · Upcoming · Timetable · Settings — in a bottom `NavigationBar` with the labels
  * always shown (docs/app-android.md §3.2), each a top-level destination of one `NavHost`; the Home tab has the daily
- * totals under it and the Timetable tab a set's screen under its list. The editors are full-screen dialog
- * destinations of the same `NavHost`, over whichever tab asked for one (`LocalEditors`). The Settings tab has its
- * step-3 sections; the rest of it arrives with 4d.
+ * totals under it, the Week tab the notification history, the Timetable tab a set's screen under its list, and the
+ * Settings tab the reminder picker and the feed screens. The editors and the feed sheet are full-screen dialog
+ * destinations of the same `NavHost`, over whichever tab asked for one (`LocalEditors`).
  */
 @Composable
 fun MainTabView() {
@@ -132,14 +149,14 @@ fun MainTabView() {
             ) {
                 navigation<Tab.Home>(startDestination = HomeRoute) {
                     composable<HomeRoute> { HomeScreen(onOpenDailyTotals = { navController.navigate(LogtimeDaysRoute) }) }
-                    composable<LogtimeDaysRoute> { entry ->
-                        LogtimeDaysScreen(
-                            // Only from the screen itself: a second tap must not take the home too.
-                            onBack = { if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack() },
-                        )
+                    composable<LogtimeDaysRoute> { entry -> LogtimeDaysScreen(onBack = { navController.leave(entry) }) }
+                }
+                navigation<Tab.Week>(startDestination = WeekRoute) {
+                    composable<WeekRoute> { WeekScreen(onOpenHistory = { navController.navigate(NotificationHistoryRoute) }) }
+                    composable<NotificationHistoryRoute> { entry ->
+                        NotificationHistoryScreen(onBack = { navController.leave(entry) })
                     }
                 }
-                composable<Tab.Week> { WeekScreen() }
                 composable<Tab.Upcoming> { UpcomingScreen() }
                 navigation<Tab.Timetable>(startDestination = TimetableListRoute) {
                     composable<TimetableListRoute> {
@@ -148,16 +165,41 @@ fun MainTabView() {
                     composable<TimetableSetRoute> { entry ->
                         TimetableSetScreen(
                             timetableId = entry.toRoute<TimetableSetRoute>().timetableId,
-                            onBack = {
-                                // Only from the set's own screen: a second tap must not take the list too.
-                                if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack()
-                            },
+                            onBack = { navController.leave(entry) },
                             // With the editor that deleted it, when that is what is in front.
                             onGone = { navController.popBackStack<TimetableSetRoute>(inclusive = true) },
                         )
                     }
                 }
-                composable<Tab.Settings> { SettingsScreen() }
+                navigation<Tab.Settings>(startDestination = SettingsRoute) {
+                    composable<SettingsRoute> {
+                        SettingsScreen(
+                            onOpenLeads = { navController.navigate(LeadsPickerRoute(it.name)) },
+                            onOpenFeeds = { navController.navigate(FeedsRoute) },
+                        )
+                    }
+                    composable<LeadsPickerRoute> { entry ->
+                        LeadsPickerScreen(
+                            kind = LeadsKind.valueOf(entry.toRoute<LeadsPickerRoute>().kind),
+                            onBack = { navController.leave(entry) },
+                        )
+                    }
+                    composable<FeedsRoute> { entry ->
+                        FeedsScreen(
+                            onBack = { navController.leave(entry) },
+                            onCreate = { navController.navigate(FeedCreateRoute) },
+                            onOpenFeed = { navController.navigate(FeedDetailRoute(it)) },
+                        )
+                    }
+                    composable<FeedDetailRoute> { entry ->
+                        FeedDetailScreen(
+                            feedId = entry.toRoute<FeedDetailRoute>().feedId,
+                            onBack = { navController.leave(entry) },
+                            // Revoked here, or found gone by a reload: the screen leaves.
+                            onGone = { navController.popBackStack<FeedDetailRoute>(inclusive = true) },
+                        )
+                    }
+                }
                 editorDestinations(navController, editors)
             }
         }

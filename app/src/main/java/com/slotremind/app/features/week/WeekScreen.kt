@@ -71,11 +71,13 @@ import kotlinx.coroutines.launch
  * time zones differ, a banner whose buttons act through the stores: signing in to 42 again, or moving the server
  * to the device's zone. A block or an all-day chip opens its detail sheet. A long press on an empty spot puts a
  * placeholder there and offers what can be added: an event, a class in a timetable of that day, or a timetable
- * first. The bell (notification history) comes with step 4d.
+ * first. The bell at the end of the toolbar opens the notification history, a screen under the tab.
+ *
+ * @param onOpenHistory opens the notification history.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WeekScreen() {
+fun WeekScreen(onOpenHistory: () -> Unit) {
     val dependencies = LocalDependencies.current
     val editors = LocalEditors.current
     val strings = LocalStrings.current
@@ -255,6 +257,9 @@ fun WeekScreen() {
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenHistory, modifier = Modifier.testTag("week.notifications")) {
+                        Icon(AppIcons.history, contentDescription = stringResource(R.string.notifications))
+                    }
                     TextButton(onClick = { showToday() }, modifier = Modifier.testTag("week.today")) {
                         Text(stringResource(R.string.today))
                     }
