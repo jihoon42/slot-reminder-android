@@ -165,7 +165,54 @@ Android에서 다르게 된 것(iOS 쪽 결정이 필요한 것만):
 - 시험 행에 배지가 둘(열린 슬롯 + 충돌)이면 360dp에서 부제가 두 줄로 접힌다 — iOS 375pt와 같은 현상.
 - "Daily totals" 행의 쉐브론은 Android 전용 아이콘(`disclosure`)이다. Material 목록은 보통 쉐브론을 두지 않지만, 행이 화면으로 가는 것임을 iOS와 같게 드러내려고 두었다.
 
-## iOS에 되돌릴 후보 — `app-android.md` §12-13 (3단계 2026-10-11, 4c에서 5·6 추가)
+## 4d 번안 — `step4d-settings-feeds-history` (2026-10-17), 명세 §4 "설정"·"피드"·"알림 이력"에 없던 것
+
+Swift는 iOS `main`(00e1896)의 `SettingsView`·`LeadsPicker`·`PushPermissionRows`·`FeedsView`·`FeedCreateSheet`·`FeedDetailView`·`NotificationHistoryView`·`SettingsPreviews`·`FeedPreviews`·`NotificationPreviews`에서 읽었다. 스토어·문구의 규칙은 2·3단계에서 옮긴 그대로이고, 아래는 뷰 코드에만 있던 것이다. 정확한 규칙은 `features/settings/`·`features/feeds/`·`features/notifications/`의 같은 이름 파일과 `NotificationModelTest`(머리글·열 수 있는 행)·`SupportLinksTest`에 있다.
+
+설정
+
+1. 절 순서: 리마인더 / 알림(권한 줄 + 종류 토글 3) / 일일 요약 / 조용한 시간 / 알림 언어 / 시간대 / 피드 / 계정 / 정보. 설정이 아직 없으면 알림 절 하나만(권한 줄 + 진행 표시, 또는 실패 심볼·문구 + "Try again").
+2. 리마인더 footer는 두 문장("An open slot reminder means nobody has booked the slot yet." / "Exam reminders use the evaluation leads.") 뒤에 그 절의 실패 한 줄; 실패 한 줄(`IssueLine`, 시스템 `red`)은 `saveFailure.sections`가 그 절과 겹칠 때만, 절마다.
+3. 일일 요약 토글이 켜는 시각은 480(08:00); 꺼지면 `nil`. 조용한 시간 토글은 `.standard`(23:00–08:00)/`nil`이고 켜고 끌 때 "같은 분" 문구를 지운다; 피커가 시작 = 끝이 되는 값을 고르면 **적용하지 않고** "Start and end must differ." 한 줄(유효한 선택이 지운다). 요약·조용한 시간 footer의 "Times follow the server's time zone, {zone}."은 서버 identifier ≠ 기기 identifier일 때.
+4. 시간대 절: "This device"·"Server" 두 행(IANA id 그대로), identifier가 다르고 데모가 아니면 "Switch time zone"(진행 중 비활성 + `ProgressView`); footer는 다르면 "Your timetable and notifications follow the server's time zone." + 실패 한 줄(`WeekStatusText.timeZoneFailure`). **iOS는 확인 창 없이** 바로 `TimeZoneSwitch.perform`을 부른다 — 명세 §4는 "배너와 같은 확인 창"이라 Android는 묻는다(아래 되돌릴 후보 7).
+5. 계정 절: 로그인·이름·캠퍼스(캠퍼스 id는 자릿수 구분 없이) → "Log out"(삭제 중 비활성) → "Delete account"(destructive, 삭제 중 비활성 + `ProgressView`) → 확인 창 제목 "Delete your account?" + 본문 "Your notification settings, timetables, events, calendar feeds and devices on this server will be deleted. Nothing changes on 42." + destructive "Delete account"; footer = 데모 문장 + 삭제 실패 한 줄(`failure.message`).
+6. 정보 절: 버전 "{version} ({build})", 서버(글자 선택 가능), "Privacy policy"·"Support"는 시스템 `Link` 행(브라우저). `SupportLinks`는 `https://api.slotremind.com/privacy`·`/support` 고정.
+7. 읽는 때: `.task`에서 `.idle`이면 `load()`; `onDisappear`에 `flush()`.
+8. `LeadsPicker`: "Before it begins" 절 = 프리셋 다섯(1일·2시간·1시간·30분·15분) 행, 켜진 것은 `checkmark`(Accent), 열 개가 켜져 있으면 꺼진 행 비활성; footer "No reminder is sent while nothing is chosen."은 비어 있을 때만. "Custom" 절 = 직접 넣은 리드(`LeadMinutes.custom`, 내림차순) 행(스와이프 삭제) + "Minutes" 숫자 필드(제출 = 추가) + "Add"(공백만이면 비활성); footer는 오류 한 줄(`SettingsText.inputIssueMessage`, 글이 바뀌면 사라진다) 또는 "Any number of minutes from 1 to 10,080 (a week), up to 10 reminders in all."; 추가되면 필드를 비운다.
+
+피드
+
+9. 목록: 툴바 "+"("Create feed"), 행 = `NavigationLink` → 상세, trailing 스와이프 destructive "Revoke feed" → 확인 창("Revoke this feed?" / "Calendars subscribed to this feed will no longer update." / destructive "Revoke feed"); 목록 위 재로드 실패 절(심볼 + 문구 + "Try again"), 폐기 실패 절(심볼 + 문구), 목록 아래 footer "A calendar app reads a feed on its own schedule…". 자리 표시: `.idle`·`.loading` 진행 표시 / `.failed` "Could not load your feeds" + 문구 + "Try again" / `.loaded` `calendar.badge.plus` + "No calendar feeds" + "A feed puts your evaluations and open slots into the Calendar app." + "Create feed". "마지막 읽음"은 매분(`TimelineView`).
+10. 만들기 시트: "Cancel"(진행 중 비활성)·"Create"(포함 항목이 없으면 비활성, 진행 중 `ProgressView`); 폼 = "Include" 절 토글 넷(기본 평가·슬롯 켬) + footer "Open slots appear as free time, not as appointments. The feed covers the last 30 and the next 90 days." + 실패 한 줄(`FeedText.creationFailure`); 201이면 같은 시트가 URL 화면으로: 제목 "Feed URL", "Done" → 확인 창 "Close without the URL?" + "You will not see this URL again. You can make another feed any time." + destructive "Close"; `interactiveDismissDisabled`는 URL이 있거나 진행 중일 때. URL 화면 = URL(`footnote`, 글자 선택) + footer "Shown only once: the server keeps no copy…" + "Copy URL"(누르면 "Copied" + `checkmark`) + "Subscribe in Calendar"(`FeedLinks.webcal` → `openURL`) + footer "Calendar asks before it subscribes…".
+11. 상세: "Created"(연·월·일) / "Last read"(`FeedText.lastFetched`) 행, "Include" 절 = 네 소스 행(포함이면 primary + `checkmark` Accent, 아니면 secondary; 접근성 선택됨), destructive "Revoke feed"(진행 중 비활성 + `ProgressView`) → 같은 확인 창; footer "The URL stops working at once…" + 실패 한 줄; 피드가 목록에서 사라지면 화면이 닫힌다(그 직전 `ProgressView`).
+
+알림 이력
+
+12. 열 수 있는 행 = `evaluation_id`나 `exam_id`가 있는 행 전부 + 슬롯 리마인더 중 `Router.remainingSlotWindow`가 창을 돌려주는 행(기기 시간대, 지금 기준) — 열 수 없는 행은 버튼이 아니다. 찾는 동안 그 행 끝에 `ProgressView`, 한 번에 하나만(`lookingUp`).
+13. 행 탭의 결과: `.item` → 상세 시트, `.exam` → 시험 시트, `.notFound`·`.failed` → 알림(`NotificationText.lookupMessage`, 경로에 따라 시험/평가 문구), `.time`·`.week`·`.login`·`.weekTab`은 아무것도(행에서 오지 않는다).
+14. 날짜 머리글: 오늘 "Today", 어제 "Yesterday", 내일 "Tomorrow"(예정된 리마인더), 그 밖은 `weekday(.wide) month(.abbreviated) day`. 행 = 종류 심볼(`isWarning`이면 `ConflictBadge`, 아니면 secondary) + 제목 `body`(오른쪽 시각 `subheadline` secondary) + 본문 `subheadline` 2줄 + sent 아닌 상태 `footnote`(failed만 `red`).
+15. 마지막 행의 `onAppear`에서 `hasMore && !isLoadingMore`면 `loadMore()`; 끝에 진행 표시 또는 다음 페이지 실패 절(심볼 + 문구 + "Try again" → `loadMore`); 목록 위 재로드 실패 절; 자리 표시: 진행 표시 / "Could not load your notifications" + 문구 + "Try again" / `bell.slash` + "No notifications yet" + "Reminders and changes to your evaluations will be listed here.". `.task`에서 `.idle`이면 `load()`, 당겨서 새로고침은 `load()`.
+16. 주간 툴바의 종: "오늘" 왼쪽, 접근성 식별자 `week.notifications`, 라벨 "Notifications".
+
+Android에서 다르게 된 것(iOS 쪽 결정이 필요하거나 알아 둘 것) — `app-android.md` §12-19와 같다:
+
+- **시간대 전환의 확인 창**: 명세는 "배너와 같은 확인 창"인데 iOS 설정은 묻지 않는다. Android는 명세대로 묻는다. 둘 중 하나를 고쳐 맞춘다(되돌릴 후보 7).
+- **피드 URL 화면**: Android는 "URL 복사" + "브라우저에서 열기" + 구독 안내 한 줄(`webcal` 핸들러가 없다, `app-android.md` §3.2·§12-4); "복사됨"으로 버튼 글자가 바뀌지 않고(13+는 시스템 토스트, URL 미리보기는 민감 표식으로 가림; 12 이하는 Snackbar) design.md §6의 "URL 복사됨" 상태가 없다.
+- **피드 만들기 시트의 복원**: 전체 화면 다이얼로그 목적지라 프로세스 종료 뒤 폼과 URL 화면이 그대로 돌아온다(`rememberSaveable`; 디스크에는 남지 않는다). iOS는 시트가 사라진다.
+- **직접 입력 리드의 삭제**: 스와이프가 아니라 행 끝의 삭제 아이콘 버튼(§3.2, 칸 삭제와 같은 관습).
+- **피드 목록의 스와이프**: Material 3 1.4의 `confirmValueChange`가 deprecated라 `onDismiss`로 — 확인 창이 떠 있는 동안 행이 넘어가 있고 "취소"면 돌아온다. iOS의 스와이프 액션 버튼은 행을 그대로 둔다.
+- **알림 권한 줄**은 5단계(`PushPermissionRows`·`push.permission`이 아직 없다).
+- **공유 문자열의 "iPhone"·"App Store"**: `notifications_the_daily_summary_and_cale`("It follows your iPhone's language…")는 Android 전용 `notification_language_footer`로 대체했고, `demo_account_for_app_store_review_nothin`("Demo account for App Store review…")·`on_this_iphone`·`notifications_are_off_for_this_app_in_th`는 그대로다(계정 footer는 3단계부터 "App Store"를 말한다). 카탈로그가 기기·스토어 중립 문장("your phone", "store review")이 되면 Android 전용 문자열을 지운다.
+
+디자인에서 거슬린 것(고치지 않음, `design.md` §10 후보):
+
+- 설정 절이 아홉 개라 360dp에서 세 화면 반이다(iOS SE의 두 화면 반과 같은 문제, design.md §10 2026-10-07 항목).
+- 실패 한 줄(`IssueLine`)을 Material에서는 `error` 색 글자 + 작은 경고 아이콘으로 두었다 — iOS는 빨간 글자뿐. 대비 문제(design.md §10의 시스템 `red` 항목)는 Material `error`(라이트 `#FF3B30` = `ConflictBadge`)도 같다.
+- 피드 URL이 `bodySmall` 한 덩어리라 360dp에서 세 줄로 꺾인다(iOS 항목과 같다).
+- 이력 행의 시각을 제목 줄 끝에 두어 긴 제목("Open slot during your exam")이 360dp에서 두 줄로 접힌다. iOS 375pt도 같다.
+- 리마인더 행의 요약("1 day, 2 hr, 1 hr, 15 min")이 길면 `ListItem`의 trailing이 제목을 밀어 제목이 두 줄이 된다. iOS `LabeledContent`는 값을 아래 줄로 내린다.
+
+## iOS에 되돌릴 후보 — `app-android.md` §12-13 (3단계 2026-10-11, 4c에서 5·6 추가, 4d에서 7 추가)
 
 각각 작은 iOS PR 하나.
 
@@ -176,6 +223,8 @@ Android에서 다르게 된 것(iOS 쪽 결정이 필요한 것만):
 
 5. (4c, 2026-10-11) 길게 누른 뒤 `timetables.load()`가 **실패해도** 메뉴가 뜨고, 그때 목록이 비어 있으면 시간표가 있는 사용자에게도 "Create timetable"을 권한다(`WeekView.press`가 `loadState`를 다시 보지 않는다). Android도 Swift를 그대로 따랐다 — 고친다면 두 앱이 같이: 읽지 못했으면 "Add event"만 두거나 실패를 말한다.
 6. (4c, 2026-10-11) Android에서 찾아 고친 것과 같은 종류가 iOS에 있는지만 확인: 편집기의 "저장"·"취소"가 **지금의 초안**을 보는가(SwiftUI는 `@State`를 읽으므로 괜찮을 것 — Android에서는 지역 함수 참조가 서로 `equals`라 처음의 콜백이 남는 버그였다, `app-android.md` §4 "편집기 목적지"). iOS 수정 후보가 아니라 확인 한 번.
+
+7. (4d, 2026-10-17) `SettingsView`의 "Switch time zone"이 명세 §4의 "배너와 같은 확인 창" 없이 바로 `TimeZoneSwitch.perform`을 부른다. Android는 명세대로 `TimeZoneSwitchDialog`를 거친다 — iOS에 확인 창을 넣거나 명세를 "설정에서는 바로"로 고친다.
 
 뺀 것(2026-10-11): `SettingsStore.flush()`가 진행 중인 저장을 취소해 답을 잃는다는 항목 — iOS의 `save()`는 PUT을 비구조 `Task`로 돌려 `scheduledSave`의 `cancel()`이 닿지 않는다. Android가 취소하지 않는 이유는 Kotlin의 구조적 동시성 때문이고 `app-android.md` §6에 Android 메모로만 남겼다.
 
@@ -200,4 +249,10 @@ Android에서 다르게 된 것(iOS 쪽 결정이 필요한 것만):
 | 13 | `app-ios.md` §4 "홈"·§6 `HomeStore` | 선택 규칙(id로 한 번씩·정렬), `daysLeft`의 달 시간대, 필요량의 올림, 둘 다 실패면 로그타임의 실패, `as_of` nil일 때 footer까지 없음, 시험 부제가 날짜 포함인 것, 배지 순서 | 홈 탭 1~8 |
 | 14 | `app-ios.md` §9 | 가짜 서버의 로그타임·시험 패턴(시드와 같음)과 알림 이력 11종 순환 | 홈 탭 11 |
 | 15 | `app-ios.md` §12-14 | 모르는 kind를 모델이 받는 길도 있다는 것(Android; 생성 클라이언트가 없으면 미들웨어가 필요 없다) | 홈 탭 "다르게 된 것" 셋째 |
+| 16 | `app-ios.md` §4 "설정" | 절 순서와 로드 중 자리, footer 문장·실패 줄 규칙, 요약 480·조용한 시간의 "같은 분" 처리, 시간대 절의 행·버튼·footer, 계정 절의 버튼 순서·확인 창 문구, 정보 절의 두 링크, `LeadsPicker`의 프리셋 비활성·custom 절·필드 규칙 | 4d 1~8 |
+| 17 | `app-ios.md` §4 "설정"(시간대) 또는 iOS 코드 | "Switch time zone"의 확인 창 — 명세와 iOS 중 하나를 맞춘다 | 4d "다르게 된 것" 첫째, 되돌릴 후보 7 |
+| 18 | `app-ios.md` §4 "피드" | 목록의 툴바·행·스와이프·실패 절·footer·자리 표시, 만들기 시트의 버튼 상태·`interactiveDismissDisabled` 조건·URL 화면의 요소, 상세의 행·체크·닫힘 | 4d 9~11 |
+| 19 | `app-ios.md` §4 "알림 이력" | 열 수 있는 행의 정의(`Router.remainingSlotWindow`), 한 번에 하나의 조회, 결과별 처리, 날짜 머리글 네 가지, 행의 글자 스타일, 다음 페이지 요청 조건, 자리 표시, 종의 자리·라벨 | 4d 12~16 |
+| 20 | `app-ios.md` §8 또는 카탈로그 | Android 전용 문자열 셋(`open_in_browser`·`add_the_feed_url_in_your_calendar_app`·`notification_language_footer`)과 "iPhone"·"App Store"를 말하는 공유 문자열 넷 | 4d "다르게 된 것" 일곱째 |
+| 21 | `design.md` §10 | 설정 길이(360dp) / `IssueLine`의 아이콘 / 피드 URL 세 줄 / 이력 행의 시각 위치 / 리마인더 요약이 제목을 미는 것 | 4d 디자인 |
 
