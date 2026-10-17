@@ -73,6 +73,9 @@ object Skeletons {
     /** "Mon, Oct 5, 4:00 – 4:30 PM": a detail sheet's time range. */
     const val WEEKDAY_SHORT_MONTH_DAY_TIME = "EEEMMMdjmm"
 
+    /** "Oct 14, 9:30 AM": the widget's evaluation when it is a week or more away. */
+    const val MONTH_DAY_TIME = "MMMdjmm"
+
     /** "Fri, Oct 9 – Sat, Oct 10": a detail sheet's all-day range. */
     const val WEEKDAY_SHORT_MONTH_DAY = "EEEMMMd"
 
