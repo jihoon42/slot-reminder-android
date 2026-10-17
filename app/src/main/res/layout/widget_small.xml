@@ -14,7 +14,8 @@
     android:padding="16dp"
     android:theme="@style/Theme.SlotRemind">
 
-    <!-- The head: the state's symbol (16dp, its own tint) as the label's start drawable. -->
+    <!-- The head: the state's symbol (16dp, its own tint) as the label's start drawable. Two lines where the
+         language needs them on a narrow widget ("Prochaine évaluation"); the bottom block gives way. -->
     <TextView
         android:id="@+id/widget_label"
         android:layout_width="wrap_content"
@@ -23,7 +24,7 @@
         android:drawablePadding="4dp"
         android:ellipsize="end"
         android:gravity="center_vertical"
-        android:maxLines="1"
+        android:maxLines="2"
         android:text="@string/next_evaluation"
         android:textAppearance="@style/TextAppearance.SlotRemind.Widget.Caption" />
 
