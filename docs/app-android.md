@@ -90,6 +90,7 @@
 - **알림 채널**(§5.3): 사용자는 시스템에서 채널별로 끌 수 있다. 앱 안 토글은 서버를 조정하고 채널은 OS 층이다 — 둘 다 존중하고 서로 동기화하지 않는다.
 - **알림 권한 거부 두 번**: 더는 시스템 창이 뜨지 않으므로 설정의 권한 줄이 "시스템 설정 열기"로 바뀐다(iOS도 같은 줄이 있다).
 - **클립보드 토스트**(13+), **앱별 언어**(13+, `localeConfig`), **Samsung 절전**(§12-7).
+- **런처 아이콘**(적응형, 13+ 테마 아이콘): 원천은 iOS 앱 아이콘(`../ios/SlotRemind/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`)을 복사한 `art/app-icon-1024.png` 하나이고, `scripts/make-icon.py`(Pillow)가 `res/`의 아이콘 전부 — 배경층 색 `ic_launcher_background`(원본 바탕색), 전경층·monochrome PNG(T의 가장 먼 픽셀이 66dp 안전 원 위에 오는 배율, 약 70%), 구형 PNG, `mipmap-anydpi/ic_launcher*.xml` — 를 만든다. 손으로 고치지 않는다: iOS 아이콘이 바뀌면 복사하고 다시 돌린다(규칙은 스크립트 머리말).
 - 가로 모드: 잠그지 않되 v1에는 가로 전용 레이아웃이 없다. 태블릿·폴더블 전용 레이아웃도 v1에 없다(§12-8).
 
 ### 3.4 아이콘 — `design.md` §4.4 → Material Symbols(`material-icons-extended`, Outlined)
