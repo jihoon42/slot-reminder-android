@@ -43,6 +43,7 @@ import com.slotremind.app.R
 import com.slotremind.app.features.detail.AgendaItemSaver
 import com.slotremind.app.features.detail.ItemDetailSheet
 import com.slotremind.app.model.AgendaItem
+import com.slotremind.app.model.PushRoute
 import com.slotremind.app.model.ReloginOutcome
 import com.slotremind.app.model.TimeRules
 import com.slotremind.app.model.TimeZoneMismatch
@@ -51,6 +52,7 @@ import com.slotremind.app.services.AgendaStore
 import com.slotremind.app.services.BannerDismissals
 import com.slotremind.app.services.CustomTabsBrowser
 import com.slotremind.app.services.LoadState
+import com.slotremind.app.services.Router
 import com.slotremind.app.ui.AfterNewTimetable
 import com.slotremind.app.ui.LocalDependencies
 import com.slotremind.app.ui.LocalEditors
@@ -71,7 +73,9 @@ import kotlinx.coroutines.launch
  * time zones differ, a banner whose buttons act through the stores: signing in to 42 again, or moving the server
  * to the device's zone. A block or an all-day chip opens its detail sheet. A long press on an empty spot puts a
  * placeholder there and offers what can be added: an event, a class in a timetable of that day, or a timetable
- * first. The bell at the end of the toolbar opens the notification history, a screen under the tab.
+ * first. The bell at the end of the toolbar opens the notification history, a screen under the tab. A deep link to
+ * this tab — the widget's day (docs/app-ios.md §4.1), a notification's item in step 5 — is taken as soon as the
+ * grid is up and resolved through `Router`, the same path as a tapped history row.
  *
  * @param onOpenHistory opens the notification history.
  */
@@ -88,6 +92,7 @@ fun WeekScreen(onOpenHistory: () -> Unit) {
     val agenda by dependencies.agenda.state.collectAsStateWithLifecycle()
     val kept by dependencies.banners.kept.collectAsStateWithLifecycle()
     val reloginOutcome by dependencies.session.reloginOutcome.collectAsStateWithLifecycle()
+    val pendingRoute by dependencies.push.pending.collectAsStateWithLifecycle()
     val user = sessionState.signedInUser
 
     val now = rememberNow()
@@ -154,6 +159,21 @@ fun WeekScreen(onOpenHistory: () -> Unit) {
     // The menu on a pressed spot names the timetables of that day: read them once, before the first press.
     LaunchedEffect(user?.id) {
         if (user != null && dependencies.timetables.state.value.loadState == LoadState.Idle) dependencies.timetables.load()
+    }
+    // The widget's link: the week with that day, at the first scroll position (docs/app-ios.md §4.1); the bare link
+    // is the tab itself. What a notification leads to — an item's sheet, a time, a login — is wired in step 5.
+    LaunchedEffect(pendingRoute) {
+        val route = dependencies.push.takePendingRoute(PushRoute.Destination.WEEK) ?: return@LaunchedEffect
+        when (val resolution = dependencies.router.resolve(route, now.value)) {
+            is Router.Resolution.Week -> {
+                selection = selection.showing(resolution.dayStart, current, zone)
+                scrollTrigger += 1
+            }
+            Router.Resolution.WeekTab -> Unit
+            is Router.Resolution.Item, is Router.Resolution.Exam, is Router.Resolution.Time, is Router.Resolution.Failed,
+            Router.Resolution.NotFound, Router.Resolution.Login,
+            -> Unit
+        }
     }
 
     fun move(byWeeks: Int) {

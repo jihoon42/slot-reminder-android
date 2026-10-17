@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.FloatingWindow
@@ -44,6 +45,7 @@ import com.slotremind.app.features.timetable.TimetableListScreen
 import com.slotremind.app.features.timetable.TimetableSetScreen
 import com.slotremind.app.features.upcoming.UpcomingScreen
 import com.slotremind.app.features.week.WeekScreen
+import com.slotremind.app.model.PushRoute
 import com.slotremind.app.ui.LocalDependencies
 import com.slotremind.app.ui.LocalEditors
 import com.slotremind.app.ui.theme.AppIcons
@@ -77,6 +79,24 @@ sealed interface Tab {
  */
 private fun NavController.leave(entry: NavBackStackEntry) {
     if (currentBackStackEntry?.id == entry.id) popBackStack()
+}
+
+/** A tap on the bar: `tab` to the front, with its own back stack kept while another tab is in front. */
+private fun NavController.selectTab(tab: Tab) {
+    navigate(tab) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+/**
+ * A deep link's tab (docs/app-ios.md §4.1, §5.3): to the front as a tap would bring it, and then anything over its
+ * first screen — the history over the grid, an editor — popped, so that the screen that takes the route is up.
+ */
+private fun NavController.showTab(tab: Tab, start: Any) {
+    selectTab(tab)
+    popBackStack(start, inclusive = false)
 }
 
 /** What the bar shows for each tab, in the order of app-ios.md §4 (icons: app-android.md §3.4). */
@@ -116,6 +136,16 @@ fun MainTabView() {
     LaunchedEffect(isOnTimetable) {
         if (isOnTimetable) dependencies.timetables.load()
     }
+    // The widget's link, a tapped notification (step 5): the tab the route is for comes to the front, and its first
+    // screen takes the route (docs/app-ios.md §4.1). A route opened before the login is taken here once the tabs are up.
+    val requestedTab by dependencies.push.requestedTab.collectAsStateWithLifecycle()
+    LaunchedEffect(requestedTab) {
+        when (dependencies.push.takeTabRequest()) {
+            PushRoute.Destination.WEEK -> navController.showTab(Tab.Week, WeekRoute)
+            PushRoute.Destination.HOME -> navController.showTab(Tab.Home, HomeRoute)
+            null -> Unit
+        }
+    }
 
     CompositionLocalProvider(LocalEditors provides editors) {
         Scaffold(
@@ -125,14 +155,7 @@ fun MainTabView() {
                     TabItem.entries.forEach { tab ->
                         NavigationBarItem(
                             selected = tab.holds(screen),
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    // One back stack per tab, kept while another tab is in front.
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navController.selectTab(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = null) },
                             label = { Text(stringResource(tab.label)) },
                             alwaysShowLabel = true,

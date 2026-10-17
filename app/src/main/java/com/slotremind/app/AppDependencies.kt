@@ -20,6 +20,7 @@ import com.slotremind.app.services.EventStore
 import com.slotremind.app.services.FeedStore
 import com.slotremind.app.services.HomeStore
 import com.slotremind.app.services.NotificationHistoryStore
+import com.slotremind.app.services.PushCoordinator
 import com.slotremind.app.services.Router
 import com.slotremind.app.services.SessionStore
 import com.slotremind.app.services.SessionVault
@@ -55,6 +56,8 @@ class AppDependencies(
     val notifications: NotificationHistoryStore,
     val home: HomeStore,
     val router: Router,
+    /** Where a deep link — the widget's, a notification's in step 5 — waits for its tab. */
+    val push: PushCoordinator,
     val banners: BannerDismissals,
     val coordinator: SyncCoordinator,
     val scope: CoroutineScope,
@@ -133,6 +136,7 @@ class AppDependencies(
                 notifications = notifications,
                 home = home,
                 router = Router(api, agenda, examsOnHand = { home.examsOnHand }, now = now, zone = zone),
+                push = PushCoordinator(),
                 banners = BannerDismissals(),
                 coordinator = coordinator,
                 scope = scope,
