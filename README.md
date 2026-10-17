@@ -16,8 +16,8 @@
 
 ## 처음 한 번
 
-1. **Android Studio**(최신 안정판; SDK 동봉). `local.properties`의 `sdk.dir`은 Studio가 적어 준다(커밋하지 않음). 터미널에서 `./gradlew`는 PATH의 아무 JDK 17+로 뜨고, 빌드 데몬 JVM(25, `gradle/gradle-daemon-jvm.properties`)은 없으면 Gradle이 받아 `~/.gradle/jdks`에 둔다 — 따로 설치할 것 없음.
-2. 터미널에서 `adb`·`emulator`를 쓰려면 PATH에 SDK를 넣는다(한 번, `~/.zshrc`):
+1. **Android Studio**(최신 안정판; SDK 동봉). SDK 위치는 둘 중 하나로 알린다: 프로젝트를 Studio로 한 번 열면 `local.properties`에 `sdk.dir`을 적어 주고(커밋하지 않으므로 새 클론에는 없다), **Studio를 거치지 않고 터미널에서 바로 빌드하려면 2의 `ANDROID_HOME`이 있어야 한다** — 둘 다 없으면 `./gradlew`가 "SDK location not found"로 멈춘다. 터미널에서 `./gradlew`는 PATH의 아무 JDK 17+로 뜨고, 빌드 데몬 JVM(25, `gradle/gradle-daemon-jvm.properties`)은 없으면 Gradle이 받아 `~/.gradle/jdks`에 둔다 — 따로 설치할 것 없음. 옆 저장소(`../ios`·`../server`)는 `scripts/sync-*`만 읽는다: 빌드·테스트는 이 저장소 하나로 된다(새 클론 확인은 "상태" 2026-10-17).
+2. 터미널에서 빌드하거나 `adb`·`emulator`를 쓰려면 SDK를 환경에 넣는다(한 번, `~/.zshrc`):
    ```sh
    export ANDROID_HOME="$HOME/Library/Android/sdk"
    export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
