@@ -4,6 +4,7 @@ import com.slotremind.app.R
 import com.slotremind.app.model.ApiFailure
 import com.slotremind.app.model.NotificationItem
 import com.slotremind.app.model.PushRoute
+import com.slotremind.app.model.TimeRules
 import com.slotremind.app.text.Formatters
 import com.slotremind.app.text.Skeletons
 import com.slotremind.app.text.Strings
@@ -46,4 +47,18 @@ object NotificationText {
     /** "4:30 PM": when the notification was, or is, due; the day is the section's. */
     fun time(instant: Instant, zone: ZoneId, formatters: Formatters): String =
         formatters.date(Skeletons.TIME, instant, zone)
+
+    /**
+     * "Today", "Yesterday", "Tomorrow" (a reminder still to come), else the weekday and date ("Wednesday, Oct 14").
+     * `day` is a local midnight of `zone`, as `NotificationSections` makes them.
+     */
+    fun dayHeader(day: Instant, now: Instant, zone: ZoneId, strings: Strings, formatters: Formatters): String {
+        val today = TimeRules.startOfDay(now, zone)
+        return when (day) {
+            today -> strings.get(R.string.today)
+            TimeRules.day(today, -1, zone) -> strings.get(R.string.yesterday)
+            TimeRules.day(today, 1, zone) -> strings.get(R.string.tomorrow)
+            else -> formatters.date(Skeletons.WEEKDAY_WIDE_MONTH_DAY, day, zone)
+        }
+    }
 }

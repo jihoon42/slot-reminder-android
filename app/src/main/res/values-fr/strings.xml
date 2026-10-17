@@ -2,4 +2,7 @@
     <!-- Android-only words, by hand (docs/app-android.md §8); the comments are in values/strings.xml. -->
     <string name="back">Retour</string>
     <string name="hour">Heure</string>
+    <string name="open_in_browser">Ouvrir dans le navigateur</string>
+    <string name="add_the_feed_url_in_your_calendar_app">Pour vous abonner, copiez l\'URL et ajoutez-la dans votre application d\'agenda comme agenda à partir d\'une URL — dans Google Agenda sur le web : Paramètres › Ajouter un agenda › À partir de l\'URL.</string>
+    <string name="notification_language_footer">Les notifications, le résumé quotidien et les flux d\'agenda sont rédigés dans cette langue. Elle suit la langue de votre téléphone quand le serveur la propose (coréen, anglais, français, portugais).</string>
 </resources>

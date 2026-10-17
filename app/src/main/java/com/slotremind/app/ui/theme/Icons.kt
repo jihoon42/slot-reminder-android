@@ -121,6 +121,9 @@ object AppIcons {
     /** Opens a page of the intra in the browser. */
     val openIntra: ImageVector = Icons.AutoMirrored.Outlined.OpenInNew
 
+    /** Opens any other page in the browser: the privacy policy, the support page, a feed's URL (4d). */
+    val openInBrowser: ImageVector = Icons.AutoMirrored.Outlined.OpenInNew
+
     /** Week toolbar: the week before and after. */
     val previousWeek: ImageVector = Icons.Outlined.ChevronLeft
     val nextWeek: ImageVector = Icons.Outlined.ChevronRight
