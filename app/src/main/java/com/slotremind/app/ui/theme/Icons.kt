@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
@@ -133,6 +134,9 @@ object AppIcons {
     /** Android's own (app-android.md §3.2): back from a screen under a tab; closing an editor without saving. */
     val back: ImageVector = Icons.AutoMirrored.Outlined.ArrowBack
     val close: ImageVector = Icons.Outlined.Close
+
+    /** Android's own: the end of a row that opens a screen under the tab (iOS's `NavigationLink` chevron). */
+    val disclosure: ImageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight
 
     /** The icon of an agenda item's kind (design.md §4.4): the grid, the Upcoming list and the detail sheet agree. */
     fun kind(kind: AgendaItem.Kind): ImageVector = when (kind) {

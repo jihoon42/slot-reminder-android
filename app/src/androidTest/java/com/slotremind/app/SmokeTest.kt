@@ -37,8 +37,10 @@ import org.junit.runner.RunWith
 
 /**
  * The one UI test (docs/app-android.md §10, iOS `SmokeTests`): under the `uiTesting` extras the app talks to the
- * fake server, so the reviewer login succeeds with any code — login screen → reviewer login → the four tabs → the
- * Week grid shows the fake server's evaluation block (TalkBack label included), the block opens its detail sheet
+ * fake server, so the reviewer login succeeds with any code — login screen → reviewer login → the five tabs → the
+ * Home tab shows the month's counted time, the first baseline's progress row and the fake server's exam, whose row
+ * opens the exam sheet (name, conflict count, the open slot) and back closes it → the Week grid shows the fake
+ * server's evaluation block (TalkBack label included), the block opens its detail sheet
  * and back closes it, next week's slot window opens the same sheet, the arrows, a swipe and "Today" move the week
  * → the Upcoming list shows its open slot and, further down, the evaluation, whose row opens the same sheet →
  * the Timetable tab lists the sample set, a class is added to it and the grid shows the class; a second class on
@@ -67,20 +69,38 @@ class SmokeTest {
     }
 
     @Test
-    fun reviewerLoginShowsTheFourTabsAndLogsOut() {
+    fun reviewerLoginShowsTheFiveTabsAndLogsOut() {
         compose.onNodeWithTag("login.with42").assertIsDisplayed()
         compose.onNodeWithTag("login.reviewer").performClick()
         compose.onNodeWithTag("reviewerAccessCode").performTextInput("review-code")
         compose.onNodeWithTag("reviewer.logIn").performClick()
 
         compose.waitUntil(10_000) { compose.onAllNodes(tab("Upcoming")).fetchSemanticsNodes().isNotEmpty() }
-        for (label in listOf("Week", "Upcoming", "Timetable", "Settings")) {
+        for (label in listOf("Home", "Week", "Upcoming", "Timetable", "Settings")) {
             compose.onNode(tab(label)).assertIsDisplayed()
         }
 
-        // The Week tab is the first one. The fake server hangs its week on the hour the grid opens at, so the
-        // Monday evaluation is in this week whatever the time of day; the grid opens an hour before now, so the
-        // block may have to be scrolled to.
+        // The Home tab is the first one (1.1): the month's counted time, the first baseline's progress row, and the
+        // fake server's weekly exam — the nearest one not over, with the Friday class it overlaps and the slot left
+        // open during it. Its row opens the exam sheet; back closes it (no button, app-android.md §3.2).
+        waitFor(hasTestTag("home.logtime"))
+        compose.onNodeWithTag("home.baseline.40").assertExists()
+        val examRow = hasTestTagStarting("home.exam.")
+        waitFor(examRow)
+        compose.onAllNodes(examRow)[0].assert(hasText("Exam Rank 02")).performClick()
+        val examSummary = hasTestTag("exam.summary")
+        waitFor(examSummary)
+        for (part in listOf("Exam Rank 02", "1 conflict")) {
+            compose.onNode(examSummary).assert(hasText(part, substring = true))
+        }
+        compose.onNode(hasTestTagStarting("exam.openSlot.")).assertExists()
+        Espresso.pressBack()
+        waitUntilGone(examSummary)
+
+        // The Week tab. The fake server hangs its week on the hour the grid opens at, so the Monday evaluation is in
+        // this week whatever the time of day; the grid opens an hour before now, so the block may have to be
+        // scrolled to.
+        compose.onNode(tab("Week")).performClick()
         val evaluation = hasTestTagStarting("week.block.") and hasContentDescription("Philosophers", substring = true)
         compose.waitUntil(10_000) { compose.onAllNodes(evaluation).fetchSemanticsNodes().isNotEmpty() }
         val label = compose.onNode(evaluation).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()

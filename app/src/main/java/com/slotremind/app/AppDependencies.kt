@@ -18,6 +18,7 @@ import com.slotremind.app.services.BannerDismissals
 import com.slotremind.app.services.EncryptedFileSecretStore
 import com.slotremind.app.services.EventStore
 import com.slotremind.app.services.FeedStore
+import com.slotremind.app.services.HomeStore
 import com.slotremind.app.services.NotificationHistoryStore
 import com.slotremind.app.services.Router
 import com.slotremind.app.services.SessionStore
@@ -52,6 +53,7 @@ class AppDependencies(
     val settings: SettingsStore,
     val feeds: FeedStore,
     val notifications: NotificationHistoryStore,
+    val home: HomeStore,
     val router: Router,
     val banners: BannerDismissals,
     val coordinator: SyncCoordinator,
@@ -119,7 +121,8 @@ class AppDependencies(
             val settings = SettingsStore(api, scope)
             val feeds = FeedStore(api)
             val notifications = NotificationHistoryStore(api)
-            val coordinator = SyncCoordinator(session, agenda, timetables, events, settings, feeds, notifications, scope)
+            val home = HomeStore(api, now, zone)
+            val coordinator = SyncCoordinator(session, agenda, timetables, events, settings, feeds, notifications, home, scope)
             return AppDependencies(
                 session = session,
                 agenda = agenda,
@@ -128,7 +131,8 @@ class AppDependencies(
                 settings = settings,
                 feeds = feeds,
                 notifications = notifications,
-                router = Router(api, agenda, now = now, zone = zone),
+                home = home,
+                router = Router(api, agenda, examsOnHand = { home.examsOnHand }, now = now, zone = zone),
                 banners = BannerDismissals(),
                 coordinator = coordinator,
                 scope = scope,

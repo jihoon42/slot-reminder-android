@@ -21,10 +21,18 @@ import java.time.Instant
 import kotlinx.serialization.Serializable
 
 /*
- * The destinations under and over the tabs (docs/app-android.md §2): a timetable's screen under the Timetable tab,
- * and the editors, each a full-screen dialog over whatever is showing. What an editor is opened on travels in its
+ * The destinations under and over the tabs (docs/app-android.md §2): the daily totals under the Home tab, a
+ * timetable's screen under the Timetable tab, and the editors, each a full-screen dialog over whatever is showing. What an editor is opened on travels in its
  * route, so a process death brings the editor back on the same thing.
  */
+
+/** The Home tab (1.1): where the tab starts. */
+@Serializable
+data object HomeRoute
+
+/** The month's logtime day by day, under the Home tab. */
+@Serializable
+data object LogtimeDaysRoute
 
 /** The Timetable tab's list of sets: where the tab starts. */
 @Serializable

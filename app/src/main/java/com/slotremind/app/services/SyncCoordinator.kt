@@ -14,11 +14,12 @@ import kotlinx.coroutines.launch
 
 /**
  * What iOS does in `RootView` (docs/app-ios.md §5.1, §5.2), without a view: every return to the foreground
- * refreshes the session, brings the server's language in line with the device's (§8) and refreshes the agenda;
- * leaving for the background sends a settings change that is still waiting; a login that completes loads the
- * agenda, a logout forgets the agenda, the timetables, the settings, the feeds, the history and a running event
- * write, and another account taking the session over is both. Signing in to 42 again as the same account reads the
- * sync status and the agenda (`RELOGIN`). The screens only draw.
+ * refreshes the session, brings the server's language in line with the device's (§8), refreshes the agenda and
+ * reads the Home tab again once it has been read; leaving for the background sends a settings change that is still
+ * waiting; a login that completes loads the agenda, a logout forgets the agenda, the timetables, the settings, the
+ * feeds, the history, the Home tab and a running event write, and another account taking the session over is both.
+ * Signing in to 42 again as the same account reads the sync status and the agenda (`RELOGIN`). The screens only
+ * draw.
  *
  * It listens to `ProcessLifecycleOwner` ([attach]): `ON_START` is the foreground, `ON_STOP` the background
  * (app-android.md §3.2). The Custom Tab of a login is another activity, so the app goes through both while the
@@ -32,6 +33,7 @@ class SyncCoordinator(
     private val settings: SettingsStore,
     private val feeds: FeedStore,
     private val notifications: NotificationHistoryStore,
+    private val home: HomeStore,
     private val scope: CoroutineScope,
 ) : DefaultLifecycleObserver {
     init {
@@ -61,7 +63,7 @@ class SyncCoordinator(
         backgrounded()
     }
 
-    /** The app came to the front (or was started): the session, the language, the agenda. */
+    /** The app came to the front (or was started): the session, the language, the agenda, and the Home tab if it has been read. */
     fun foregrounded() {
         scope.launch {
             session.refresh()
@@ -70,6 +72,8 @@ class SyncCoordinator(
         // The cached profile is enough to start loading; `refresh()` only confirms it.
         session.state.value.signedInUser?.let { user ->
             scope.launch { agenda.refresh(user, AgendaStore.Trigger.FOREGROUND) }
+            // The Home tab reads itself when it is entered; once it has, every return to the front reads it again.
+            if (home.state.value.loadState != LoadState.Idle) scope.launch { home.load() }
         }
     }
 
@@ -84,6 +88,7 @@ class SyncCoordinator(
         settings.sessionUserChanged(previous, current)
         feeds.sessionUserChanged(previous, current)
         notifications.sessionUserChanged(previous, current)
+        home.sessionUserChanged(previous, current)
         scope.launch { agenda.sessionUserChanged(previous, current) }
         // A login, or another account: the server's language follows this device's (§8).
         if (current != null && previous?.id != current.id) {
