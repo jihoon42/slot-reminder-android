@@ -14,8 +14,10 @@ android {
         applicationId = "com.slotremind.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        // 1.1 (2): the Home tab and the exam notification kinds. The server plans exam notices only for accounts
+        // whose recent installs all report 1.1.0 or later (`AppVersion`), reading the leading number of `app_version`.
+        versionCode = 2
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

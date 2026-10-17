@@ -1,6 +1,8 @@
 package com.slotremind.app.model
 
+import com.slotremind.app.services.AppConfiguration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,5 +31,14 @@ class AppVersionTest {
         assertTrue(AppVersion(2, 0, 0) > AppVersion.EXAM_NOTICES)
         assertTrue(AppVersion(1, 0, 9) < AppVersion.EXAM_NOTICES)
         assertTrue(AppVersion(0, 9, 0) < AppVersion.EXAM_NOTICES)
+    }
+
+    /** The build settings reach `BuildConfig`: this build reports a version the server plans exam notices for. */
+    @Test
+    fun theBuildsVersionIsOneDotOneOrLater() {
+        val version = AppVersion.parse(AppConfiguration.version)
+        assertNotNull("versionName is ${AppConfiguration.version}", version)
+        assertTrue("versionName is ${AppConfiguration.version}", version!! >= AppVersion.EXAM_NOTICES)
+        assertEquals("1.1 (2)", "${AppConfiguration.version} (${AppConfiguration.build})")
     }
 }
