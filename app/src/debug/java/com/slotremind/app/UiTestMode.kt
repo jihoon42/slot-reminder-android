@@ -10,6 +10,7 @@ import com.slotremind.app.services.InMemorySecretStore
 import com.slotremind.app.services.SessionVault
 import com.slotremind.app.services.UiTestOptions
 import com.slotremind.app.services.UserProfileCache
+import com.slotremind.app.services.WidgetSnapshotStore
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -68,6 +69,9 @@ object UiTestMode {
             sessionApi = { token -> AppDependencies.apiOver(baseUrl, { token }, {}, listOf(server)) },
             profiles = UserProfileCache(AppDependencies.throwawayDataStore(File(cacheDir, "uitesting-$run.preferences_pb"))),
             cache = AgendaCache(File(cacheDir, "agenda-uitesting-$run")),
+            // The widget's snapshot goes to a throwaway folder too, and no widget is drawn: nothing of a test or a
+            // screenshot run reaches the home screen (docs/app-ios.md §4.1).
+            widget = WidgetSnapshotStore(File(cacheDir, "widget-uitesting-$run"), refreshWidget = {}),
             baseUrl = baseUrl,
             scope = scope,
             preferredLanguages = preferredLanguages,

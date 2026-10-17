@@ -48,7 +48,12 @@ class SyncCoordinatorTest {
         dataStoreScopes.forEach { it.cancel() }
     }
 
-    private fun TestScope.dependencies(server: ScriptedServer, signedIn: Boolean, languages: List<String> = listOf("ko-KR")): AppDependencies {
+    private fun TestScope.dependencies(
+        server: ScriptedServer,
+        signedIn: Boolean,
+        languages: List<String> = listOf("ko-KR"),
+        widget: WidgetSnapshotStore? = null,
+    ): AppDependencies {
         val secrets = InMemorySecretStore()
         if (signedIn) {
             SessionVault(secrets, Users.fixedNow).store(SessionVault.Credentials("fixture-session-token", Users.fixedNow.plusSeconds(86_400)))
@@ -62,6 +67,7 @@ class SyncCoordinatorTest {
             sessionApi = { token -> ScriptedServer.api(server, { token }) },
             profiles = profiles,
             cache = AgendaCache(File(folder.root, UUID.randomUUID().toString())),
+            widget = widget,
             baseUrl = ScriptedServer.BASE_URL,
             scope = backgroundScope,
             preferredLanguages = { languages },
@@ -116,6 +122,17 @@ class SyncCoordinatorTest {
         dependencies.session.logOut()
         eventually { dependencies.home.state.value.loadState == LoadState.Idle && dependencies.agenda.state.value.weeks.isEmpty() }
         assertTrue(dependencies.home.examsOnHand.isEmpty())
+    }
+
+    @Test
+    fun theForegroundAndTheBackgroundHaveTheWidgetDrawnAgain() = runTest {
+        var drawn = 0
+        val widget = WidgetSnapshotStore(File(folder.root, UUID.randomUUID().toString()), refreshWidget = { drawn += 1 })
+        val dependencies = dependencies(ScriptedServer(), signedIn = false, widget = widget)
+        dependencies.coordinator.foregrounded()
+        assertEquals("told the time, with or without a session", 1, drawn)
+        dependencies.coordinator.backgrounded()
+        assertEquals(2, drawn)
     }
 
     @Test

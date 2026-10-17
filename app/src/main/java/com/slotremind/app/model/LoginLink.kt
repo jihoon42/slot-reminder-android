@@ -43,11 +43,12 @@ object LoginLink {
         }
         return LoginCallback.Failure(LoginError.MalformedCallback)
     }
-
-    private fun queryItems(rawQuery: String?): List<Pair<String, String>> =
-        rawQuery.orEmpty().split('&').filter { it.isNotEmpty() }.map { item ->
-            val name = item.substringBefore('=')
-            val value = if ('=' in item) item.substringAfter('=') else ""
-            URLDecoder.decode(name, "UTF-8") to URLDecoder.decode(value, "UTF-8")
-        }
 }
+
+/** The `name=value` pairs of a raw query, decoded; what [LoginLink] and [AppLink] read their links with. */
+internal fun queryItems(rawQuery: String?): List<Pair<String, String>> =
+    rawQuery.orEmpty().split('&').filter { it.isNotEmpty() }.map { item ->
+        val name = item.substringBefore('=')
+        val value = if ('=' in item) item.substringAfter('=') else ""
+        URLDecoder.decode(name, "UTF-8") to URLDecoder.decode(value, "UTF-8")
+    }

@@ -13,6 +13,7 @@ import com.slotremind.app.model.SyncStatus
 import com.slotremind.app.model.TimeRules
 import com.slotremind.app.model.TimeZoneMismatch
 import com.slotremind.app.model.User
+import com.slotremind.app.model.WidgetSnapshot
 import java.io.IOException
 import java.time.DateTimeException
 import java.time.Instant
@@ -42,14 +43,19 @@ import kotlinx.coroutines.sync.withLock
  * Loads run one after another (a mutex), never interleaved. [reset] bumps [generation]; a load that outlives it —
  * running, or still waiting its turn — drops its results.
  *
+ * The home-screen widget follows the agenda on hand (docs/app-ios.md §4.1): after every read, from the cache or
+ * the server, its snapshot is written beside the cache, and [reset] removes it.
+ *
  * @param now the clock; tests pin it.
  * @param zone the display zone, read at every refresh; `ZoneId.systemDefault()` in the app.
+ * @param widget where the widget's snapshot goes; null where there is no widget to feed (most tests).
  */
 class AgendaStore(
     private val api: SlotRemindApi,
     private val cache: AgendaCache,
     private val now: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    private val widget: WidgetSnapshotStore? = null,
 ) {
     enum class Trigger {
         /** The session was just restored or created. */
@@ -215,6 +221,7 @@ class AgendaStore(
         lastSyncRequestAt = null
         _state.update { State(zone = it.zone) }
         if (departing != null) cache.removeAll(departing)
+        widget?.clear()
     }
 
     // ---------------------------------------------------------------- One load
@@ -279,6 +286,7 @@ class AgendaStore(
             }
             state.copy(weeks = state.weeks + restored, syncState = syncState)
         }
+        publishWidgetSnapshot()
     }
 
     /**
@@ -406,6 +414,8 @@ class AgendaStore(
                         syncState = if (state.syncState is SyncState.Paused) SyncState.Paused(lastSyncAt) else SyncState.Synced(lastSyncAt),
                     )
                 }
+                publishWidgetSnapshot()
+                if (this.generation != generation) return false
                 for ((start, slice) in slices) {
                     try {
                         cache.save(slice, user.id, start, zone)
@@ -431,6 +441,22 @@ class AgendaStore(
             }
         }
         return true
+    }
+
+    // ---------------------------------------------------------------- The widget
+
+    /**
+     * The widget's snapshot of the agenda on hand (docs/app-ios.md §4.1): written after every read, from the cache or
+     * the server; the store asks the widget to draw again. A write that fails is nothing to the app — the widget
+     * keeps what it had.
+     */
+    private suspend fun publishWidgetSnapshot() {
+        val widget = widget ?: return
+        try {
+            widget.write(WidgetSnapshot.of(state.value.allItems, now()))
+        } catch (_: IOException) {
+            // The widget keeps the snapshot it had.
+        }
     }
 
     /** The agenda could not be loaded: keep what is shown and say so, unless the sync is paused (more actionable). */

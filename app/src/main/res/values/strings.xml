@@ -13,4 +13,9 @@
     <string name="add_the_feed_url_in_your_calendar_app">To subscribe, copy the URL and add it in your calendar app as a calendar from a URL — in Google Calendar on the web: Settings › Add calendar › From URL.</string>
     <!-- Settings footer under the notification language row (the shared string says "iPhone"). -->
     <string name="notification_language_footer">Notifications, the daily summary and calendar feeds are written in this language. It follows your phone\'s language when the server has it (Korean, English, French, Portuguese).</string>
+    <!-- Widget picker, Android 12+: the layout's defaults are the sample of the iOS gallery — the user evaluates
+         Philosophers on Thursday afternoon (WidgetSamples.evaluation). The project is a name; the second line is what
+         the widget would write for that moment in each language, by hand because a layout cannot format a time. -->
+    <string name="widget_preview_project" translatable="false">Philosophers</string>
+    <string name="widget_preview_when">Thu 2:00 PM · Eval</string>
 </resources>

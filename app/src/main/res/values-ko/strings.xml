@@ -5,4 +5,5 @@
     <string name="open_in_browser">브라우저에서 열기</string>
     <string name="add_the_feed_url_in_your_calendar_app">구독하려면 URL을 복사해 캘린더 앱에 URL로 캘린더를 추가하세요. 웹의 Google 캘린더에서는 설정 › 캘린더 추가 › URL로 추가.</string>
     <string name="notification_language_footer">알림, 일일 요약, 캘린더 피드가 이 언어로 쓰여요. 서버가 지원하는 언어(한국어, 영어, 프랑스어, 포르투갈어)면 휴대전화 언어를 따라가요.</string>
+    <string name="widget_preview_when">(목) 오후 2:00 · 평가</string>
 </resources>
