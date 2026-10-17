@@ -1,12 +1,19 @@
 package com.slotremind.app
 
 import android.content.Intent
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -26,6 +33,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import com.slotremind.app.services.UiTestOptions
@@ -46,8 +54,12 @@ import org.junit.runner.RunWith
  * the Timetable tab lists the sample set, a class is added to it and the grid shows the class; a second class on
  * the same time is refused under its cell and thrown away → the class's block opens its sheet and "Edit" its
  * editor over the sheet → a long press on an empty spot of the grid adds an event, the grid shows it and its
- * Upcoming row opens the detail sheet and from there its editor → Settings shows who is logged in → log out → the
- * login screen. Grows with the steps.
+ * Upcoming row opens the detail sheet and from there its editor → Settings: a notification switch is turned off and
+ * stays off, a preset lead is turned on in the picker and the row sums it up, a feed is made and its URL screen
+ * closed after the question, the feed is listed and has a screen → the Week tab's bell opens the notification
+ * history, whose newest row opens the evaluation's sheet → Settings offers Delete account on the demo account and
+ * links to the privacy policy and support pages, shows who is logged in → log out → the login screen. Grows with
+ * the steps.
  */
 @RunWith(AndroidJUnit4::class)
 class SmokeTest {
@@ -94,7 +106,7 @@ class SmokeTest {
             compose.onNode(examSummary).assert(hasText(part, substring = true))
         }
         compose.onNode(hasTestTagStarting("exam.openSlot.")).assertExists()
-        Espresso.pressBack()
+        pressBack()
         waitUntilGone(examSummary)
 
         // The Week tab. The fake server hangs its week on the hour the grid opens at, so the Monday evaluation is in
@@ -114,7 +126,7 @@ class SmokeTest {
         for (part in listOf("Philosophers", "Evaluator", "1 conflict")) {
             compose.onNode(summary).assert(hasText(part, substring = true))
         }
-        Espresso.pressBack()
+        pressBack()
         compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isEmpty() }
 
         // The title is the week's range: the arrows change it, Today brings it back. Next week also holds the slot
@@ -128,7 +140,7 @@ class SmokeTest {
         compose.onAllNodes(slotWindow)[0].performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(summary).assert(hasText("Open slot", substring = true))
-        Espresso.pressBack()
+        pressBack()
         compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithTag("week.today").performClick()
         compose.waitUntil(5_000) { title() == thisWeek }
@@ -150,7 +162,7 @@ class SmokeTest {
         compose.onAllNodes(evaluationRow)[0].assert(hasText("Evaluator", substring = true)).performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(summary).assert(hasText("Philosophers", substring = true))
-        Espresso.pressBack()
+        pressBack()
         compose.waitUntil(5_000) { compose.onAllNodes(summary).fetchSemanticsNodes().isEmpty() }
 
         // The Timetable tab: the sample set, then a class added to it — on Saturday, where the sample has no class
@@ -182,8 +194,7 @@ class SmokeTest {
         compose.onNodeWithTag("timetable.item.title").assertIsDisplayed()
         // Back, once the keyboard is down, asks like the close button does: there is something to lose.
         Espresso.closeSoftKeyboard()
-        Espresso.pressBack()
-        waitFor(hasTestTag("editor.discard"))
+        pressBackUntil(hasTestTag("editor.discard"))
         compose.onNodeWithTag("editor.discard").performClick()
         waitUntilGone(hasTestTag("timetable.item.title"))
 
@@ -202,7 +213,7 @@ class SmokeTest {
         compose.onNodeWithTag("editor.close").performClick()
         waitUntilGone(hasTestTag("timetable.item.title"))
         compose.onNode(summary).assertExists()
-        Espresso.pressBack()
+        pressBack()
         waitUntilGone(summary)
 
         // An event from a long press on an empty spot: next week's Sunday — always ahead, inside the Upcoming
@@ -243,16 +254,113 @@ class SmokeTest {
         waitFor(hasTestTag("event.title") and hasText("Board games"))
         compose.onNodeWithTag("editor.close").performClick()
         waitUntilGone(hasTestTag("event.title"))
-        Espresso.pressBack()
+        pressBack()
         waitUntilGone(summary)
 
+        // Settings (4d). A notification switch: off, and it stays off — the fake server stored the PUT and answered
+        // with it; nothing says a save failed. The settings list is lazy: rows are scrolled to by tag.
         compose.onNode(tab("Settings")).performClick()
+        val created = hasTestTag("settings.notifyEvaluationCreated")
+        waitFor(created)
+        compose.onNode(created).assertIsOn().performClick()
+        compose.onNode(created).assertIsOff()
+        compose.waitForIdle()
+        Thread.sleep(1_000) // the save goes out half a second after the change
+        compose.onNode(created).assertIsOff()
+        compose.onAllNodes(hasTestTag("settings.issue")).assertCountEquals(0)
+
+        // The reminder picker: two hours on, and the row's summary says so when it is back.
+        compose.onNodeWithTag("settings.evaluationLeads").performClick()
+        waitFor(hasTestTag("leads.preset.120"))
+        compose.onNodeWithTag("leads.preset.120").performClick()
+        compose.onNodeWithTag("leads.back").performClick()
+        waitFor(hasTestTag("settings.evaluationLeads") and hasText("2 hr", substring = true))
+
+        // A feed: made from the sheet, its URL shown once, the sheet closed after the question, the feed listed.
+        compose.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("settings.feeds"))
+        compose.onNodeWithTag("settings.feeds").performClick()
+        waitFor(hasTestTag("feeds.create"))
+        compose.onNodeWithTag("feeds.create").performClick()
+        waitFor(hasTestTag("feed.create"))
+        compose.onNodeWithTag("feed.create").performClick()
+        val feedUrl = hasTestTag("feed.url")
+        waitFor(feedUrl)
+        val url = compose.onNode(feedUrl).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+        assertTrue(url, url.startsWith("https://") && url.endsWith(".ics"))
+        compose.onNodeWithTag("feed.url.done").performClick()
+        waitFor(hasTestTag("feed.url.close"))
+        compose.onNodeWithTag("feed.url.close").performClick()
+        waitUntilGone(feedUrl)
+        waitFor(hasTestTag("feed.row.1"))
+        // Its screen, and back to the list and to Settings.
+        compose.onNodeWithTag("feed.row.1").performClick()
+        waitFor(hasTestTag("feed.revoke"))
+        compose.onNodeWithTag("feed.back").performClick()
+        waitFor(hasTestTag("feed.row.1"))
+        compose.onNodeWithTag("feeds.back").performClick()
+        waitFor(hasTestTag("settings.list"))
+
+        // The bell on the Week tab: the history, with the fake server's newest notification — an evaluation
+        // reminder about this week's Monday evaluation, which opens the same detail sheet as its block.
+        compose.onNode(tab("Week")).performClick()
+        waitFor(hasTestTag("week.notifications"))
+        compose.onNodeWithTag("week.notifications").performClick()
+        val newest = hasTestTag("notification.row.9000")
+        waitFor(newest)
+        compose.onNode(newest).assert(hasText("Evaluation in 15 minutes", substring = true)).performClick()
+        waitFor(summary)
+        compose.onNode(summary).assert(hasText("Philosophers", substring = true))
+        pressBack()
+        waitUntilGone(summary)
+        compose.onNodeWithTag("notifications.back").performClick()
+        waitFor(hasTestTag("week.grid"))
+
+        // The end of Settings: Delete account is offered on the demo account too (docs/app-ios.md §12-10), the About
+        // section links to the privacy policy and support pages (not tapped: they open the browser), then log out.
+        compose.onNode(tab("Settings")).performClick()
+        waitFor(hasTestTag("settings.list"))
+        compose.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("settings.support"))
+        compose.onNodeWithTag("settings.support").assertExists()
+        compose.onNodeWithTag("settings.privacyPolicy").assertExists()
+        compose.onNodeWithTag("settings.deleteAccount").assertExists()
+        compose.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("settings.login"))
         compose.onNodeWithTag("settings.login").assertIsDisplayed()
         compose.onNodeWithText("demo").assertIsDisplayed()
+        compose.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("settings.logOut"))
         compose.onNodeWithTag("settings.logOut").performClick()
 
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("login.with42")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("login.with42").assertIsDisplayed()
+    }
+
+    /**
+     * Back as the system delivers it: a key event injected through `UiAutomation` reaches whichever window has the
+     * focus. `Espresso.pressBack()` first picks a root view and then waits for it to have window focus — and loses
+     * that race when it runs as an editor's window is closing and the sheet under it is about to take the focus
+     * back, which left the smoke test waiting on the activity's root for ten seconds (2026-10-17).
+     */
+    private fun pressBack() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val time = SystemClock.uptimeMillis()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            val event = KeyEvent(time, time, action, KeyEvent.KEYCODE_BACK, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
+            automation.injectInputEvent(event, true)
+        }
+        compose.waitForIdle()
+    }
+
+    /** Back until `matcher` shows: a first back may only close a keyboard that was still on its way down. */
+    private fun pressBackUntil(matcher: SemanticsMatcher, attempts: Int = 2) {
+        repeat(attempts) { attempt ->
+            pressBack()
+            if (attempt == attempts - 1) return waitFor(matcher)
+            try {
+                waitFor(matcher, timeoutMillis = 3_000)
+                return
+            } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
+                // Not up yet: once more.
+            }
+        }
     }
 
     private fun waitFor(matcher: SemanticsMatcher, timeoutMillis: Long = 10_000) {
