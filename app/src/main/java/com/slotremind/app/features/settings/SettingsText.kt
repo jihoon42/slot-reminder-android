@@ -4,6 +4,7 @@ import com.slotremind.app.R
 import com.slotremind.app.model.ApiFailure
 import com.slotremind.app.model.LeadMinutes
 import com.slotremind.app.model.ServerLocale
+import com.slotremind.app.model.User
 import com.slotremind.app.text.DurationUnit
 import com.slotremind.app.text.DurationWidth
 import com.slotremind.app.text.Formatters
@@ -35,6 +36,13 @@ object SettingsText {
         LeadMinutes.InputIssue.ALREADY_THERE -> strings.get(R.string.this_reminder_is_already_on)
         LeadMinutes.InputIssue.TOO_MANY -> strings.get(R.string.at_most_10_reminders)
     }
+
+    /**
+     * The Campus row's value — the 42 campus id, all the spec carries of the campus — or null for an account without
+     * one, whose row is left out: `campus_id` is optional in the spec's `User`, and `/me` leaves it out for the demo
+     * account, whose campus is the seed's synthetic one and no 42 campus (server 054ef9f, 2026-10-17).
+     */
+    fun campus(user: User): String? = user.campusId?.toString()
 
     /** "Korean", "한국어": the language the server renders notifications in, named in the app's language. */
     fun languageName(locale: ServerLocale, displayLocale: Locale): String =

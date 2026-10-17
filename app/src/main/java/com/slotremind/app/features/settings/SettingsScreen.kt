@@ -373,11 +373,11 @@ private fun LazyListScope.accountSection(user: User, deletion: SettingsProgress,
             )
         }
     }
-    user.campusId?.let { campus ->
+    SettingsText.campus(user)?.let { campus ->
         item(key = "account.campus", contentType = "row") {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.campus)) },
-                trailingContent = { Text(campus.toString(), style = MaterialTheme.typography.bodyLarge) },
+                trailingContent = { Text(campus, style = MaterialTheme.typography.bodyLarge) },
             )
         }
     }
