@@ -135,6 +135,36 @@ Android에서 다르게 된 것(iOS 쪽 결정이 필요하거나 알아 둘 것
 - Material `DatePicker`의 주 시작은 로케일을 따른다(en-US는 일요일) — "주는 항상 월요일"(격자)과 달라 보인다. iOS의 시스템 `DatePicker`도 같다.
 - 롱프레스 메뉴의 "{이름}에 추가" 행과 "일정 추가" 행이 아이콘만 다르고 같은 무게다 — 시간표가 여럿이면(겹치는 기간) 행이 길어진다. iOS의 다이얼로그도 같다.
 
+## 홈 탭(1.1) — `home-tab` (2026-10-17), 명세 §4 "홈"에 없던 것
+
+Swift는 iOS `main`(00e1896, 위젯까지 머지된 것)의 `HomeView`·`LogtimeDaysView`·`ExamDetailSheet`·`HomeStore`·`LogtimeSummary`·`ExamSelection`·`HomeText`·`SampleLogtime`·`SampleExams`에서 읽었다. 명세 §4 "홈" 행이 이번에는 충분히 자세해서 뷰 코드에만 있던 것은 적다. 정확한 규칙은 `features/home/`의 같은 이름 파일과 `HomeModelTest`·`LogtimeSummaryTest`·`HomeTextTest`·`HomeStoreTest`·`SampleHomeTest`에 있다(iOS 테스트와 1:1).
+
+1. `ExamSelection.upcoming`: 끝 > 지금(진행 중 포함), id로 한 번씩(먼저 온 것), 정렬은 시작 그다음 id.
+2. `LogtimeSummary`: 기준치는 서버 순서가 어떻든 오름차순으로 다시 정렬; `fraction`은 min(인정/기준, 1), 기준치 0은 도달(1, 남은 0); `daysLeft`는 **달의 시간대**(`time_zone`)에서 오늘이 그 달일 때만 말일까지(오늘 포함), 아니면 0; 필요량은 `ceil(남은 초 / 남은 날)`이고 남은 날 0이거나 다음 기준치가 없으면 nil. 잘린 날 수는 `seconds > cap`인 날.
+3. `HomeText.time`은 음수를 0으로("0 min"); `updated`는 상태 줄과 같은 `relative`("just now" 60초); `paceNote`·`overCapNote`의 복수 범주는 **첫 숫자 인자**(남은 날 / 잘린 날 수)로 고른다(카탈로그의 규칙; Android `<plurals>`는 quantity 인자가 따로 있어 같은 수를 두 번 넘긴다).
+4. 시험 행의 부제는 다가오는 행과 같은 세 조각 `{시각 범위} · {장소} · {남은 시간}`인데 시각 범위가 **날짜를 포함한** 상세 시트의 것(`DetailText.timeRange`: "Thu, Oct 8, 3:00 – 6:00 PM")이다 — 홈 탭에는 날짜 머리글이 없어서. 장소가 없으면 두 조각; 시작했으면 "Now".
+5. `HomeStore.load`는 `.loading`으로 바꾼 뒤 두 요청을 **동시에** 보내고 둘 다 기다린다; 실패 목록은 로그타임 먼저라 둘 다 실패하면 로그타임의 실패를 말한다; `sessionExpired`가 하나라도 있으면 `.idle`; 성공한 쪽만 값을 갈아 끼운다(실패한 쪽은 이전 값 유지).
+6. 홈 탭 읽기: `.task`(화면이 나타날 때)는 `.idle`일 때만; 당겨서 새로고침은 `home.load()`와 `agenda.refresh(.pullToRefresh)`를 함께 시작하고 둘 다 끝날 때까지 인디케이터; `RootView`의 포그라운드는 `loadState != .idle`일 때만 `load()`; 시험 종류 푸시(`concernsExams`)도 같은 조건.
+7. 로그타임 첫 행은 `as_of == nil`이면 달 이름 아래 "Not read from the intra yet."만(인정 시간·기준치 행·"Daily totals"·footer 전부 없음); `as_of`가 있으면 footer는 [상한 있음: 잘린 합이 있으면 잘린 문장, 없으면 상한 문장] + [다음 기준치와 필요량이 있으면 필요량 문장].
+8. 시험 절 footer "Updated …"는 `as_of`가 있을 때만; 행이 없으면 "No exams registered."(secondary). 행의 아이콘은 **Accent**(42 항목; 다가오는 행의 primary와 다르다), 배지 순서는 [열린 슬롯, 충돌].
+9. 시험 상세 시트: 요약(심볼 Accent·이름·시각 범위·길이·충돌 수) → "Location"(장소가 있을 때) → "Open slots during the exam"(창마다 심볼 `ConflictBadge` + 시각 범위 + "{N} × 15 min", footer 한 문장) → 충돌 절(상세 시트의 것) → "Open slots page on Intra". `medium`·`large` detent, "Done".
+10. 날짜별 화면: 최신 날 먼저, 행 = 요일·월·일 + 인정 시간(`LabeledContent`), 잘린 날만 "{접속 시간} logged" 둘째 줄; footer 상한 문장; 비면 "No logtime this month yet." 가운데.
+11. 가짜 서버: 로그타임은 시작 시각 기준 이달의 시드 패턴(평일 5·6·7시간 = 5 + 요일%3, 토 3, 일 없음, 오늘 2.5, 오늘 전 가장 가까운 비(非)일요일 13.5), `as_of` = 서버 시작 시각, 기준치 40·80, 상한 12, 다른 달은 빈 달; 시험은 매주 금요일 origin부터 3시간(id = 주 번호×10 + 5, "Exam Rank 02", "Cluster 3", 캠퍼스 78), 충돌·열린 창은 그때 서버가 든 아젠다에서 계산; 알림 이력은 11종 순환(시험 3종의 `exam_id`는 다음 주 금요일 시험), `exam_slot_open`은 `window_begin` = 예정 + 1시간, 15분.
+
+Android에서 다르게 된 것(iOS 쪽 결정이 필요한 것만):
+
+- **잘못된 `month`**: Android는 디코드 실패 → `UnexpectedResponse(null)`, iOS는 변환 nil → `unexpectedResponse(status: 200)`. 문구는 같다(`app-android.md` §12-17).
+- **잘못된 `LogtimeDay.date`**: Android는 그 달 전체를 거부, iOS는 그 날만 버린다. 서버는 그렇게 쓰지 않는다.
+- **모르는 알림 `kind`**: Android는 모델(`kindName`)이 받는다 — 미들웨어·`data.app_unknown_kind` 표식 없음. iOS §12-14의 스펙 `anyOf` 변경이 오면 iOS만 바뀐다.
+- **가짜 서버의 `month=`**: Android는 `YYYY-MM`이 아니면 400(`month`), iOS 가짜 서버는 그대로 되돌려 준다. 실제 서버는 400.
+- **날짜별 화면**: 시트가 아니라 홈 탭 아래 목적지라, 프로세스 종료 뒤 달이 없을 때 읽는 중·실패 두 상태가 있다.
+
+디자인에서 거슬린 것(고치지 않음, `design.md` §10 후보):
+
+- 기준치 행의 `LinearProgressIndicator`는 Material 3 기본(트랙 끝 점·둥근 끝)이라 iOS `ProgressView`보다 두껍고 눈에 띈다. 토큰 색만 쓰고 모양은 그대로 두었다.
+- 시험 행에 배지가 둘(열린 슬롯 + 충돌)이면 360dp에서 부제가 두 줄로 접힌다 — iOS 375pt와 같은 현상.
+- "Daily totals" 행의 쉐브론은 Android 전용 아이콘(`disclosure`)이다. Material 목록은 보통 쉐브론을 두지 않지만, 행이 화면으로 가는 것임을 iOS와 같게 드러내려고 두었다.
+
 ## iOS에 되돌릴 후보 — `app-android.md` §12-13 (3단계 2026-10-11, 4c에서 5·6 추가)
 
 각각 작은 iOS PR 하나.
@@ -167,4 +197,7 @@ Android에서 다르게 된 것(iOS 쪽 결정이 필요하거나 알아 둘 것
 | 10 | `app-ios.md` §4 "일정 편집"(플랫폼 중립 문장) | "끝은 시작 + 1분 이상" — 못 고르게 하든(iOS) 올려 주든(Android) | 4c "다르게 된 것" 첫째 |
 | 11 | `design.md` §10 | 일정의 "색 없음" 원이 채워져 있음 / 세 줄 행의 색 점 위치(Android) / 날짜 피커의 주 시작 / 롱프레스 메뉴의 행 무게 | 4c 디자인 |
 | 12 | `app-ios.md` §8 또는 카탈로그 | Android 전용 문자열 "Back"·"Hour"가 있다는 한 줄(카탈로그에는 넣지 않는다) | 4c "다르게 된 것" 다섯째 |
+| 13 | `app-ios.md` §4 "홈"·§6 `HomeStore` | 선택 규칙(id로 한 번씩·정렬), `daysLeft`의 달 시간대, 필요량의 올림, 둘 다 실패면 로그타임의 실패, `as_of` nil일 때 footer까지 없음, 시험 부제가 날짜 포함인 것, 배지 순서 | 홈 탭 1~8 |
+| 14 | `app-ios.md` §9 | 가짜 서버의 로그타임·시험 패턴(시드와 같음)과 알림 이력 11종 순환 | 홈 탭 11 |
+| 15 | `app-ios.md` §12-14 | 모르는 kind를 모델이 받는 길도 있다는 것(Android; 생성 클라이언트가 없으면 미들웨어가 필요 없다) | 홈 탭 "다르게 된 것" 셋째 |
 
