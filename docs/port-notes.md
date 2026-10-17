@@ -212,7 +212,18 @@ Android에서 다르게 된 것(iOS 쪽 결정이 필요하거나 알아 둘 것
 - 이력 행의 시각을 제목 줄 끝에 두어 긴 제목("Open slot during your exam")이 360dp에서 두 줄로 접힌다. iOS 375pt도 같다.
 - 리마인더 행의 요약("1 day, 2 hr, 1 hr, 15 min")이 길면 `ListItem`의 trailing이 제목을 밀어 제목이 두 줄이 된다. iOS `LabeledContent`는 값을 아래 줄로 내린다.
 
-## iOS에 되돌릴 후보 — `app-android.md` §12-13 (3단계 2026-10-11, 4c에서 5·6 추가, 4d에서 7 추가)
+## polish-1.1 이식 — `polish-1.1-port` (2026-10-17), iOS `polish-1.1`(PR #21, d4ae0cf)의 홈 손질
+
+Swift는 `HomeText.daysLeftNote`·`LogtimeSummary.isEveryBaselineReached`·`HomeView`의 footer·`FakeTransport.forOperation`·`FakeTransportTests`에서 읽었다. 명세(`app-ios.md` §4 "홈", `design.md` §10의 1.1 항목 넷)는 이번에 충분했다.
+
+1. 옮긴 것: 기준치가 있고 다 넘겼으면 footer의 필요량 문장 자리에 "{남은 날} days left this month."(남은 날 > 0일 때만; 기준치 없는 캠퍼스는 줄 없음). 규칙은 `LogtimeSummary`의 값만으로 정해진다 — 달의 시간대에서 본 오늘과 말일(`daysLeft`), 기준치 목록(`isEveryBaselineReached`); 표는 `LogtimeSummaryTest`의 footer 케이스 여섯(필요량 / 남은 날 / 없음). 문자열은 카탈로그 키 "%lld days left this month."를 `sync-strings.py`로 받아 `days_left_this_month`(ko "이달 말까지 %d일 남음.", fr "%d jour(s) restant(s) ce mois-ci.").
+2. 해당 없음: ① 위젯 안심 문구("All clear")와 ② 위젯 부제 "{시각} · {역할}"의 `ViewThatFits` 두 줄 — Android에 위젯이 없다. 앱 안에서 그 줄을 한 줄로 강제하는 곳도 없다: 다가오는·시험 행의 부제는 `ListItem`이 접고, `maxLines = 1`은 격자 블록·상태 줄·세트 화면 제목·편집기 제목뿐. ③ 기준치 행의 구분선(`alignmentGuide(.listRowSeparatorLeading)`) — Material 3 목록은 행 구분선을 그리지 않는다.
+3. 가짜 서버의 응답 매칭: iOS `FakeTransport`는 도착 순서로 답하다가 CI에서 `HomeStore.load()`의 두 요청이 뒤바뀌어 `forOperation`을 넣었다. Android `support/ScriptedServer`는 처음부터 `on(method, path, …)`의 경로별 대본이 있고 `HomeStoreTest`·`SyncCoordinatorTest`가 그것을 쓴다 — 같은 경주가 없다. `ScriptedServerTest`가 세 규칙(순서 대본은 순서대로 그다음은 599 / 경로 대본은 순서가 뒤집혀도 자기 경로 / 순서 대본은 아무 요청이나, 다른 경로의 답은 기다림)을 iOS `FakeTransportTests`와 1:1로 고정한다. Debug의 `FakeServerInterceptor`는 메서드·경로로 분기하는 서버라 순서가 없다.
+4. `campus_id`: 서버 054ef9f(2026-10-17, 일요일 배포)는 데모 계정의 `/me`·로그인 응답에서 `campus_id`를 뺀다. 이 저장소의 스펙(`api/openapi.commit` dddb9c3)에서도 `User.required`는 `[id, login, timezone, locale, is_demo, created_at]`이라 `campus_id`는 optional(nullable은 아님)이고, 모델 `User.campusId: Int? = null`은 키 생략·명시적 null을 둘 다 null로 읽는다(`ApiJson`의 `explicitNulls = false`). 계정 절의 캠퍼스 행은 `SettingsText.campus(user)`가 null이면 빠진다 — iOS `SettingsView`의 `if let campusID`와 같다. `session-demo.json` 픽스처는 이미 `campus_id`가 없다. 두 앱의 가짜 서버(`SampleAgenda.user`)는 데모에 아직 78을 준다(되돌릴 후보 8).
+
+Android에서 다르게 된 것: 없음(위의 "해당 없음"은 플랫폼 차이).
+
+## iOS에 되돌릴 후보 — `app-android.md` §12-13 (3단계 2026-10-11, 4c에서 5·6 추가, 4d에서 7 추가, polish-1.1 이식에서 8 추가)
 
 각각 작은 iOS PR 하나.
 
@@ -225,6 +236,8 @@ Android에서 다르게 된 것(iOS 쪽 결정이 필요하거나 알아 둘 것
 6. (4c, 2026-10-11) Android에서 찾아 고친 것과 같은 종류가 iOS에 있는지만 확인: 편집기의 "저장"·"취소"가 **지금의 초안**을 보는가(SwiftUI는 `@State`를 읽으므로 괜찮을 것 — Android에서는 지역 함수 참조가 서로 `equals`라 처음의 콜백이 남는 버그였다, `app-android.md` §4 "편집기 목적지"). iOS 수정 후보가 아니라 확인 한 번.
 
 7. (4d, 2026-10-17) `SettingsView`의 "Switch time zone"이 명세 §4의 "배너와 같은 확인 창" 없이 바로 `TimeZoneSwitch.perform`을 부른다. Android는 명세대로 `TimeZoneSwitchDialog`를 거친다 — iOS에 확인 창을 넣거나 명세를 "설정에서는 바로"로 고친다.
+
+8. (polish-1.1 이식, 2026-10-17) 두 앱의 가짜 서버가 데모 계정에 `campus_id: 78`을 준다(iOS `SampleAgenda.swift`의 `user`, Android `SampleAgenda.user`). 서버 054ef9f 뒤의 실제 `/me`는 데모에 `campus_id`가 없으므로 스모크·스크린샷의 설정 계정 절이 실제와 다르다(캠퍼스 행이 보인다) — 두 가짜 서버에서 같이 빼는 작은 PR 하나씩.
 
 뺀 것(2026-10-11): `SettingsStore.flush()`가 진행 중인 저장을 취소해 답을 잃는다는 항목 — iOS의 `save()`는 PUT을 비구조 `Task`로 돌려 `scheduledSave`의 `cancel()`이 닿지 않는다. Android가 취소하지 않는 이유는 Kotlin의 구조적 동시성 때문이고 `app-android.md` §6에 Android 메모로만 남겼다.
 
@@ -255,4 +268,5 @@ Android에서 다르게 된 것(iOS 쪽 결정이 필요하거나 알아 둘 것
 | 19 | `app-ios.md` §4 "알림 이력" | 열 수 있는 행의 정의(`Router.remainingSlotWindow`), 한 번에 하나의 조회, 결과별 처리, 날짜 머리글 네 가지, 행의 글자 스타일, 다음 페이지 요청 조건, 자리 표시, 종의 자리·라벨 | 4d 12~16 |
 | 20 | `app-ios.md` §8 또는 카탈로그 | Android 전용 문자열 셋(`open_in_browser`·`add_the_feed_url_in_your_calendar_app`·`notification_language_footer`)과 "iPhone"·"App Store"를 말하는 공유 문자열 넷 | 4d "다르게 된 것" 일곱째 |
 | 21 | `design.md` §10 | 설정 길이(360dp) / `IssueLine`의 아이콘 / 피드 URL 세 줄 / 이력 행의 시각 위치 / 리마인더 요약이 제목을 미는 것 | 4d 디자인 |
+| 22 | `app-ios.md` §9 또는 `SampleAgenda.swift` | 가짜 서버 데모 계정의 `campus_id` 제거(서버 054ef9f 뒤; Android와 같이) | polish-1.1 이식 4, 되돌릴 후보 8 |
 

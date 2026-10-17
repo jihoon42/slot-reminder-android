@@ -56,6 +56,8 @@ class HomeTextTest {
         assertEquals("On 2 days, 2 hr went over the cap and did not count.", HomeText.overCapNote(7200, 2, strings, formatters))
         assertEquals("15 days left · 2 hr, 10 min a day reaches 80 hr.", HomeText.paceNote(15, 7800, 80, strings, formatters))
         assertEquals("1 day left · 1 hr a day reaches 40 hr.", HomeText.paceNote(1, 3600, 40, strings, formatters))
+        assertEquals("15 days left this month.", HomeText.daysLeftNote(15, strings))
+        assertEquals("1 day left this month.", HomeText.daysLeftNote(1, strings))
     }
 
     private fun exam(from: Long, to: Long, location: String?): Exam = Exam(

@@ -46,6 +46,10 @@ data class LogtimeSummary(
     val nextBaseline: Baseline?
         get() = baselines.firstOrNull { !it.isReached }
 
+    /** There are marks and every one is reached: nothing is left to pace towards. */
+    val isEveryBaselineReached: Boolean
+        get() = baselines.isNotEmpty() && nextBaseline == null
+
     /**
      * What each of the days left has to count for the next mark to be reached by the end of the month, rounded up;
      * null without a mark to reach or a day left.

@@ -213,7 +213,7 @@ fun HomeContent(
 /**
  * This month's logtime (design.md §3): the month and the counted time, the logged time when the cap cut some of it,
  * when the server last read the intra; then a progress row per baseline, the daily totals, and a footer with the cap
- * and the pace.
+ * and the pace — or, with every mark reached, the days left in the month.
  */
 @Suppress("LongParameterList")
 private fun LazyListScope.logtimeSection(
@@ -255,6 +255,8 @@ private fun LazyListScope.logtimeSection(
                 val perDay = summary.secondsPerDayNeeded
                 if (next != null && perDay != null) {
                     SectionFootnote(HomeText.paceNote(summary.daysLeft, perDay, next.hours, strings, formatters))
+                } else if (summary.isEveryBaselineReached && summary.daysLeft > 0) {
+                    SectionFootnote(HomeText.daysLeftNote(summary.daysLeft, strings))
                 }
             }
         }
