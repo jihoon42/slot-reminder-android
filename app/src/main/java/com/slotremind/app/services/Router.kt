@@ -6,6 +6,7 @@ import com.slotremind.app.api.apiCall
 import com.slotremind.app.model.AgendaItem
 import com.slotremind.app.model.ApiFailure
 import com.slotremind.app.model.Evaluation
+import com.slotremind.app.model.Exam
 import com.slotremind.app.model.PushRoute
 import com.slotremind.app.model.SlotWindow
 import java.time.Duration
@@ -19,15 +20,18 @@ import java.time.ZoneId
  * announces is ahead of it, and 42 books at most a few weeks out). Cancelled evaluations are asked for too: the
  * notification of a cancellation should open the evaluation it is about, which the agenda no longer has. A slot
  * reminder names its window by the range it had when the reminder was planned; the window overlapping that range
- * is opened from the agenda on hand only, as what remains of it now (`SlotWindow.remaining`). [resolve] is the
- * one path for both: a route (`PushRoute`) in, what to show out.
+ * is opened from the agenda on hand only, as what remains of it now (`SlotWindow.remaining`). An exam (1.1) is
+ * looked for among the exams the Home tab has on hand, then on the server the same way as an evaluation. [resolve]
+ * is the one path for all of them: a route (`PushRoute`) in, what to show out.
  *
+ * @param examsOnHand the exams the Home tab has loaded (`HomeStore.examsOnHand`), looked in before the server.
  * @param now the clock, for what remains of a slot window; tests pin it.
  * @param zone the display zone, where the quarter hours of the cut are; `ZoneId.systemDefault()` in the app.
  */
 class Router(
     private val api: SlotRemindApi,
     private val agenda: AgendaStore,
+    private val examsOnHand: () -> List<Exam> = { emptyList() },
     private val now: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
@@ -36,7 +40,10 @@ class Router(
         /** The item's detail sheet, in its week. */
         data class Item(val item: AgendaItem) : Resolution
 
-        /** The evaluation is not on the server any more (or never was in the month after the notification). */
+        /** The exam's detail sheet, on the Home tab (1.1). */
+        data class Exam(val exam: com.slotremind.app.model.Exam) : Resolution
+
+        /** The evaluation or exam is not on the server any more (or never was in the month after the notification). */
         data object NotFound : Resolution
 
         data class Failed(val failure: ApiFailure) : Resolution
@@ -65,6 +72,10 @@ class Router(
             is ApiResult.Failure -> if (result.failure == ApiFailure.NotFound) Resolution.NotFound else Resolution.Failed(result.failure)
         }
         is PushRoute.SlotWindow -> slotWindow(route.begin, route.end)?.let { Resolution.Item(it) } ?: Resolution.Time(route.begin)
+        is PushRoute.Exam -> when (val result = exam(route.id, anchor)) {
+            is ApiResult.Success -> Resolution.Exam(result.value)
+            is ApiResult.Failure -> if (result.failure == ApiFailure.NotFound) Resolution.NotFound else Resolution.Failed(result.failure)
+        }
         is PushRoute.Day -> Resolution.Week(route.date.atStartOfDay(zone()).toInstant())
         PushRoute.Login -> Resolution.Login
         PushRoute.Week -> Resolution.WeekTab
@@ -75,6 +86,19 @@ class Router(
         evaluation(id, agenda.state.value.allItems)?.let { return ApiResult.Success(it, 0) }
         return when (val result = apiCall { api.listEvaluations(anchor.minus(LOOK_BEHIND), anchor.plus(LOOK_AHEAD), includeCancelled = true) }) {
             is ApiResult.Success -> result.value.firstOrNull { it.id == id }?.let { ApiResult.Success(it, result.status) }
+                ?: ApiResult.Failure(ApiFailure.NotFound)
+            is ApiResult.Failure -> result
+        }
+    }
+
+    /**
+     * The exam a notification is about (1.1): among the exams on hand, else on the server in the same window as an
+     * evaluation — the exam it announces is ahead of it. [ApiFailure.NotFound] when the server has no such exam there.
+     */
+    suspend fun exam(id: Long, anchor: Instant): ApiResult<Exam> {
+        examsOnHand().firstOrNull { it.id == id }?.let { return ApiResult.Success(it, 0) }
+        return when (val result = apiCall { api.listExams(anchor.minus(LOOK_BEHIND), anchor.plus(LOOK_AHEAD)) }) {
+            is ApiResult.Success -> result.value.items.firstOrNull { it.id == id }?.let { ApiResult.Success(it, result.status) }
                 ?: ApiResult.Failure(ApiFailure.NotFound)
             is ApiResult.Failure -> result
         }

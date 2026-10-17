@@ -78,6 +78,9 @@ class FakeServerInterceptor(
     /** The evaluations the notifications point at: Monday's of this week, which the app has loaded, and Monday's three weeks on, which it has not. */
     val notificationEvaluations: SampleNotifications.EvaluationIds
 
+    /** The exam the exam notifications point at (1.1): next week's Friday exam, always ahead and so in the range the Home tab asks for. */
+    val notificationExam: Long
+
     /** What changes while the app runs. */
     private class State(
         val timetables: FakeTimetableServer,
@@ -105,6 +108,7 @@ class FakeServerInterceptor(
             cached = SampleAgenda.evaluationId(thisWeek, 1),
             fetched = SampleAgenda.evaluationId(TimeRules.weekStart(thisWeek, 3, zone), 1),
         )
+        notificationExam = SampleExams.examId(TimeRules.weekStart(thisWeek, 1, zone))
         val sets = SampleTimetables.sets(now, originHour, zone)
         // The student's all-day events were stored in the zone the account has on the server at launch.
         val studentZone = runCatching { ZoneId.of(studentZoneId) }.getOrDefault(zone)
@@ -130,7 +134,7 @@ class FakeServerInterceptor(
      * `uiTestOpenPush <kind>`: the payload a push of that kind carries, pointing at what this server has — this
      * week's Monday evaluation for the evaluation kinds and the conflict (in the agenda the app loads), next week's
      * Tuesday window for the slot reminder (always ahead, so something of it can be booked), next Monday for the
-     * digest. null for a kind the server does not send.
+     * digest, next week's Friday exam for the exam kinds (1.1). null for a kind the server does not send.
      */
     fun pushNotice(kind: String): PushNotice? {
         val known = NotificationItem.Kind.fromWire(kind) ?: return null
@@ -148,6 +152,13 @@ class FakeServerInterceptor(
             }
             NotificationItem.Kind.DAILY_DIGEST -> data["date"] = DateTimeFormatter.ISO_LOCAL_DATE.format(nextWeek.atZone(zone).toLocalDate())
             NotificationItem.Kind.INTRA_TOKEN_INVALID -> data["action"] = "login"
+            NotificationItem.Kind.EXAM_REMINDER, NotificationItem.Kind.EXAM_CONFLICT -> data["exam_id"] = notificationExam.toString()
+            NotificationItem.Kind.EXAM_SLOT_OPEN -> {
+                data["exam_id"] = notificationExam.toString()
+                val (begin, end) = SampleAgenda.fridaySlot(nextWeek, originHour, zone)
+                data["window_begin"] = SampleNotifications.iso(begin)
+                data["window_end"] = SampleNotifications.iso(end)
+            }
         }
         return PushNotice.fromData(data)
     }
@@ -178,7 +189,7 @@ class FakeServerInterceptor(
             request.method == "GET" && path == "/me/settings" -> json(request, HttpURLConnection.HTTP_OK, com.slotremind.app.model.NotificationSettings.serializer(), synchronized(lock) { state(isDemo).settings.settings })
             request.method == "PUT" && path == "/me/settings" -> replaceSettings(request, isDemo)
             request.method == "GET" && path == "/me/notifications" -> {
-                val page = SampleNotifications.page(startedAt, integer(request, "limit"), integer(request, "offset"), notificationEvaluations)
+                val page = SampleNotifications.page(startedAt, integer(request, "limit"), integer(request, "offset"), notificationEvaluations, notificationExam)
                 json(request, HttpURLConnection.HTTP_OK, com.slotremind.app.model.NotificationPage.serializer(), page)
             }
             parts.size == 3 && parts[0] == "me" && parts[1] == "devices" -> devices(request, parts[2], isDemo)

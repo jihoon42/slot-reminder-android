@@ -1,9 +1,12 @@
 package com.slotremind.app.features.notifications
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Assignment
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Update
@@ -14,6 +17,7 @@ import com.slotremind.app.Fixtures
 import com.slotremind.app.model.ApiFailure
 import com.slotremind.app.model.NotificationItem
 import com.slotremind.app.model.NotificationPage
+import com.slotremind.app.model.PushRoute
 import com.slotremind.app.support.EnUsLocale
 import com.slotremind.app.support.JvmFormatters
 import com.slotremind.app.support.XmlStrings
@@ -24,6 +28,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -84,7 +89,7 @@ class NotificationModelTest {
         assertNull("an older payload", item(buildJsonObject { put("window_begin", "2026-10-07T01:30:00Z") }).slotWindowEnd)
     }
 
-    private val iconCases: List<Pair<NotificationItem.Kind, ImageVector>> = listOf(
+    private val iconCases: List<Pair<NotificationItem.Kind?, ImageVector>> = listOf(
         NotificationItem.Kind.EVALUATION_CREATED to Icons.Outlined.EventAvailable,
         NotificationItem.Kind.EVALUATION_CANCELLED to Icons.Outlined.EventBusy,
         NotificationItem.Kind.EVALUATION_RESCHEDULED to Icons.Outlined.Update,
@@ -93,24 +98,73 @@ class NotificationModelTest {
         NotificationItem.Kind.CONFLICT to Icons.Outlined.Warning,
         NotificationItem.Kind.DAILY_DIGEST to Icons.Outlined.WbTwilight,
         NotificationItem.Kind.INTRA_TOKEN_INVALID to Icons.Outlined.PauseCircle,
+        NotificationItem.Kind.EXAM_REMINDER to Icons.AutoMirrored.Outlined.Assignment,
+        NotificationItem.Kind.EXAM_CONFLICT to Icons.Outlined.Warning,
+        NotificationItem.Kind.EXAM_SLOT_OPEN to Icons.Outlined.Alarm,
+        null to Icons.Outlined.Notifications,
     )
 
     @Test
-    fun eachKindHasItsIcon() {
+    fun eachKindHasItsIconAndAKindThisAppDoesNotKnowABell() {
         for ((kind, icon) in iconCases) {
             assertSame("$kind", icon, AppIcons.notification(kind))
         }
         assertSame("a reminder takes the icon of what it reminds of", AppIcons.evaluation, AppIcons.notification(NotificationItem.Kind.EVALUATION_REMINDER))
         assertSame(AppIcons.slotWindow, AppIcons.notification(NotificationItem.Kind.SLOT_REMINDER))
+        assertSame(AppIcons.exam, AppIcons.notification(NotificationItem.Kind.EXAM_REMINDER))
         assertSame("the same pause as the Week tab's banner", AppIcons.paused, AppIcons.notification(NotificationItem.Kind.INTRA_TOKEN_INVALID))
+        assertSame("the badge of the exam row", AppIcons.examOpenSlot, AppIcons.notification(NotificationItem.Kind.EXAM_SLOT_OPEN))
+        assertSame("the history's own bell", AppIcons.history, AppIcons.notification(null))
     }
 
     @Test
     fun everyKindIsCoveredByTheTable() {
-        assertEquals(NotificationItem.Kind.entries.toSet(), iconCases.map { it.first }.toSet())
+        assertEquals(NotificationItem.Kind.entries.toSet(), iconCases.mapNotNull { it.first }.toSet())
+        assertEquals(11, NotificationItem.Kind.entries.size)
         assertEquals("the wire value names the FCM channel", "eval_reminder", NotificationItem.Kind.EVALUATION_REMINDER.wire)
         assertEquals(NotificationItem.Kind.SLOT_REMINDER, NotificationItem.Kind.fromWire("slot_reminder"))
+        assertEquals(NotificationItem.Kind.EXAM_SLOT_OPEN, NotificationItem.Kind.fromWire("exam_slot_open"))
         assertNull(NotificationItem.Kind.fromWire("weekly_report"))
+    }
+
+    @Test
+    fun theConflictColourGoesToTheConflictsAndToASlotOpenDuringAnExam() {
+        val warning = NotificationItem.Kind.entries.filter(NotificationText::isWarning)
+        assertEquals(setOf(NotificationItem.Kind.CONFLICT, NotificationItem.Kind.EXAM_CONFLICT, NotificationItem.Kind.EXAM_SLOT_OPEN), warning.toSet())
+        assertFalse(NotificationText.isWarning(null))
+    }
+
+    @Test
+    fun anExamRowCarriesTheExamIdAKindTheAppDoesNotKnowMakesAPlainRowOfItsOwnPage() {
+        fun item(kind: String, data: JsonObject) = NotificationItem(
+            id = 1, kindName = kind, title = "t", body = "b", data = data, status = NotificationItem.Status.SENT,
+            scheduledFor = Instant.EPOCH, sentAt = null, createdAt = Instant.EPOCH,
+        )
+        val reminder = item("exam_reminder", buildJsonObject { put("exam_id", 7301) })
+        assertEquals(NotificationItem.Kind.EXAM_REMINDER, reminder.kind)
+        assertEquals(7301L, reminder.examId)
+        assertNull(reminder.unknownKind)
+        val open = item("exam_slot_open", buildJsonObject { put("exam_id", 7301.0); put("window_begin", "2026-10-08T07:00:00Z") })
+        assertEquals(7301L, open.examId)
+        assertNotNull(open.slotWindowBegin)
+        assertNull(item("exam_conflict", buildJsonObject { put("exam_id", "7301") }).examId)
+        val unknown = item("weekly_report", buildJsonObject { put("week", "2026-10-05") })
+        assertNull(unknown.kind)
+        assertEquals("weekly_report", unknown.unknownKind)
+        assertNull(PushRoute.from(unknown))
+        assertSame(AppIcons.history, AppIcons.notification(unknown.kind))
+        val digest = item("daily_digest", buildJsonObject { put("date", "2026-10-13") })
+        assertEquals(NotificationItem.Kind.DAILY_DIGEST, digest.kind)
+        assertNull(digest.unknownKind)
+        // The fixture: a page with two exam rows and one of a kind this app does not know, decoded whole.
+        val page = page("notifications-unknown-kind")
+        assertEquals(listOf(905L, 904L, 903L), page.items.map { it.id })
+        assertEquals(listOf(NotificationItem.Kind.EXAM_SLOT_OPEN, null, NotificationItem.Kind.EXAM_REMINDER), page.items.map { it.kind })
+        assertEquals(listOf(7301L, null, 7301L), page.items.map { it.examId })
+        assertEquals("Your week", page.items[1].title)
+        assertEquals("This exam is no longer on the server.", NotificationText.lookupMessage(ApiFailure.NotFound, strings, PushRoute.Exam(1)))
+        assertEquals("This evaluation is no longer on the server.", NotificationText.lookupMessage(ApiFailure.NotFound, strings, PushRoute.Evaluation(1)))
+        assertEquals(ApiFailure.Network.message(strings), NotificationText.lookupMessage(ApiFailure.Network, strings, PushRoute.Exam(1)))
     }
 
     @Test

@@ -5,21 +5,31 @@ import com.slotremind.app.api.ApiJson
 import java.io.File
 import java.time.LocalDate
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * The contract with the spec (docs/app-android.md §2, §10): every fixture — a server response copied from iOS —
- * decodes as the type the app reads that response into, and writes back as the same value; the input types write
- * what the server takes. The fixture → type table is in `Fixtures.kt`.
+ * decodes as the type the app reads that response into, and writes back as the same value — or, for the one
+ * answer the app must refuse, does not decode; the input types write what the server takes. The fixture → type table
+ * is in `Fixtures.kt`.
  */
 class FixtureContractTest {
     private class Case(val name: String, val decode: () -> Any, val roundTrip: () -> Unit)
+
+    /** A fixture the app refuses as a whole: decoding it as its type fails, and the call is an unexpected answer. */
+    private inline fun <reified T : Any> refused(name: String): Case {
+        val serializer: KSerializer<T> = serializer<T>()
+        val decode = { assertThrows(name, SerializationException::class.java) { ApiJson.decodeFromString(serializer, Fixtures.text(name)) } }
+        return Case(name = name, decode = decode, roundTrip = { decode() })
+    }
 
     private inline fun <reified T : Any> case(name: String): Case {
         val serializer: KSerializer<T> = serializer<T>()
@@ -62,6 +72,15 @@ class FixtureContractTest {
         case<NotificationPage>("notifications-page1"),
         case<NotificationPage>("notifications-page2"),
         case<NotificationPage>("notifications-empty"),
+        case<NotificationPage>("notifications-unknown-kind"),
+        case<LogtimeMonth>("logtime"),
+        case<LogtimeMonth>("logtime-no-cap"),
+        case<LogtimeMonth>("logtime-disabled"),
+        case<LogtimeMonth>("logtime-pending"),
+        refused<LogtimeMonth>("logtime-bad-month"),
+        case<ExamList>("exams"),
+        case<ExamList>("exams-empty"),
+        case<ExamList>("exams-disabled"),
         case<Device>("device"),
         case<ApiError>("error-validation"),
         case<ApiError>("error-unauthorized"),
@@ -96,7 +115,7 @@ class FixtureContractTest {
     fun theTableCoversEveryFixtureFileOnce() {
         val folder = File(checkNotNull(Fixtures::class.java.getResource("/fixtures")).toURI())
         val files = folder.listFiles { file -> file.extension == "json" }.orEmpty().map { it.nameWithoutExtension }
-        assertEquals(40, files.size)
+        assertEquals(49, files.size)
         assertEquals(files.sorted(), cases.map { it.name }.sorted())
     }
 
@@ -111,6 +130,19 @@ class FixtureContractTest {
         assertEquals("explicit null", null, sets[1].items[1].color)
         assertEquals("explicit null", null, Fixtures.decode<NotificationSettings>("settings").quietHours)
         assertEquals("key absent", null, Fixtures.decode<SyncStatus>("sync-requested-first").lastSuccessAt)
+        val plainExam = Fixtures.decode<ExamList>("exams").items[1]
+        assertEquals("explicit null", null, plainExam.location)
+        assertEquals("key absent", null, plainExam.campusId)
+        assertEquals("explicit null", null, Fixtures.decode<LogtimeMonth>("logtime-no-cap").dailyCapHours)
+    }
+
+    @Test
+    fun aKindTheAppDoesNotKnowIsOneRowNotAFailedPageAndWritesBackAsItCame() {
+        val page = Fixtures.decode<NotificationPage>("notifications-unknown-kind")
+        assertEquals(listOf(NotificationItem.Kind.EXAM_SLOT_OPEN, null, NotificationItem.Kind.EXAM_REMINDER), page.items.map { it.kind })
+        assertEquals(listOf(null, "weekly_report", null), page.items.map { it.unknownKind })
+        val again = ApiJson.encodeToString(NotificationPage.serializer(), page)
+        assertTrue(again, "\"kind\":\"weekly_report\"" in again)
     }
 
     @Test

@@ -128,7 +128,7 @@ class AppDependencies(
                 settings = settings,
                 feeds = feeds,
                 notifications = notifications,
-                router = Router(api, agenda, now, zone),
+                router = Router(api, agenda, now = now, zone = zone),
                 banners = BannerDismissals(),
                 coordinator = coordinator,
                 scope = scope,

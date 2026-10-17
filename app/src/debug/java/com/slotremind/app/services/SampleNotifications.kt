@@ -10,8 +10,9 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The notification history behind the fake server, the previews and the tests (docs/app-ios.md §9): forty-five
- * notifications of every kind and status, newest first, hung on the moment the server was started so that the
- * pages stay put. The texts are what the server would have rendered in English; the ids count down.
+ * notifications of every kind and status — the three exam kinds of 1.1 among them — newest first, hung on the moment
+ * the server was started so that the pages stay put. The texts are what the server would have rendered in English;
+ * the ids count down.
  */
 object SampleNotifications {
     const val COUNT = 45
@@ -30,24 +31,28 @@ object SampleNotifications {
     val kinds: List<NotificationItem.Kind> = listOf(
         NotificationItem.Kind.EVALUATION_REMINDER, NotificationItem.Kind.SLOT_REMINDER, NotificationItem.Kind.EVALUATION_CREATED,
         NotificationItem.Kind.CONFLICT, NotificationItem.Kind.EVALUATION_RESCHEDULED, NotificationItem.Kind.DAILY_DIGEST,
-        NotificationItem.Kind.EVALUATION_CANCELLED, NotificationItem.Kind.INTRA_TOKEN_INVALID,
+        NotificationItem.Kind.EVALUATION_CANCELLED, NotificationItem.Kind.INTRA_TOKEN_INVALID, NotificationItem.Kind.EXAM_REMINDER,
+        NotificationItem.Kind.EXAM_CONFLICT, NotificationItem.Kind.EXAM_SLOT_OPEN,
     )
 
-    /** `listNotifications` for `limit` and `offset`: the page, and the offset of the next one while there is one. `limit` is clamped to the server's bounds. */
-    fun page(now: Instant, limit: Int?, offset: Int?, evaluationIds: EvaluationIds): NotificationPage {
+    /**
+     * `listNotifications` for `limit` and `offset`: the page, and the offset of the next one while there is one.
+     * `limit` is clamped to the server's bounds. `examId` is the exam the exam kinds point at.
+     */
+    fun page(now: Instant, limit: Int?, offset: Int?, evaluationIds: EvaluationIds, examId: Long): NotificationPage {
         val size = (limit ?: 30).coerceIn(1, 100)
         val from = (offset ?: 0).coerceAtLeast(0)
-        val all = notifications(now, evaluationIds)
+        val all = notifications(now, evaluationIds, examId)
         val items = all.drop(from).take(size)
         val next = from + size
         return NotificationPage(items = items, nextOffset = if (next < all.size) next else null)
     }
 
-    /** Every notification, newest first. */
-    fun notifications(now: Instant, evaluationIds: EvaluationIds): List<NotificationItem> =
-        (0 until COUNT).map { notification(it, now, evaluationIds) }
+    /** Every notification, newest first. `examId` is the exam the exam kinds point at. */
+    fun notifications(now: Instant, evaluationIds: EvaluationIds, examId: Long): List<NotificationItem> =
+        (0 until COUNT).map { notification(it, now, evaluationIds, examId) }
 
-    private fun notification(index: Int, now: Instant, evaluationIds: EvaluationIds): NotificationItem {
+    private fun notification(index: Int, now: Instant, evaluationIds: EvaluationIds, examId: Long): NotificationItem {
         val kind = kinds[index % kinds.size]
         val scheduledFor = now.plusSeconds(LEAD_SECONDS - index * SPACING_SECONDS)
         val status = when (index) {
@@ -61,7 +66,7 @@ object SampleNotifications {
         val (title, body) = text(kind)
         return NotificationItem(
             id = FIRST_ID - index, kind = kind, title = title, body = body,
-            data = data(kind, scheduledFor, evaluationId), status = status, scheduledFor = scheduledFor,
+            data = data(kind, scheduledFor, evaluationId, examId), status = status, scheduledFor = scheduledFor,
             sentAt = if (status == NotificationItem.Status.SENT) scheduledFor.plusSeconds(3) else null,
             createdAt = scheduledFor.minusSeconds(86_400),
         )
@@ -77,10 +82,14 @@ object SampleNotifications {
         NotificationItem.Kind.DAILY_DIGEST -> "Today" to "1 evaluation and 2 open slots. The first is at 10:00."
         NotificationItem.Kind.EVALUATION_CANCELLED -> "Evaluation cancelled" to "Philosophers on Monday was cancelled by the other team."
         NotificationItem.Kind.INTRA_TOKEN_INVALID -> "Your 42 login expired" to "Sign in again to keep your evaluations and slots in sync."
+        NotificationItem.Kind.EXAM_REMINDER -> "Exam in 1 day" to "Tomorrow 15:00 · Exam Rank 02 · Cluster 3"
+        NotificationItem.Kind.EXAM_CONFLICT -> "Exam overlaps an event" to "Tomorrow 15:00 Exam Rank 02 overlaps: Operating systems"
+        NotificationItem.Kind.EXAM_SLOT_OPEN -> "Open slot during your exam" to
+            "You have a slot open during Exam Rank 02 at tomorrow 15:00 (15 min from 16:00). Close it now, or you will have to cancel the evaluation."
     }
 
     /** The deep-link payload of each kind (`notify/plan.go`). */
-    private fun data(kind: NotificationItem.Kind, scheduledFor: Instant, evaluationId: Long): JsonObject = when (kind) {
+    private fun data(kind: NotificationItem.Kind, scheduledFor: Instant, evaluationId: Long, examId: Long): JsonObject = when (kind) {
         NotificationItem.Kind.EVALUATION_REMINDER, NotificationItem.Kind.EVALUATION_CREATED, NotificationItem.Kind.CONFLICT,
         NotificationItem.Kind.EVALUATION_RESCHEDULED, NotificationItem.Kind.EVALUATION_CANCELLED,
         -> JsonObject(mapOf("evaluation_id" to JsonPrimitive(evaluationId)))
@@ -90,6 +99,16 @@ object SampleNotifications {
         }
         NotificationItem.Kind.DAILY_DIGEST -> JsonObject(mapOf("date" to JsonPrimitive(DateTimeFormatter.ISO_LOCAL_DATE.format(scheduledFor.atOffset(ZoneOffset.UTC)))))
         NotificationItem.Kind.INTRA_TOKEN_INVALID -> JsonObject(mapOf("action" to JsonPrimitive("login")))
+        NotificationItem.Kind.EXAM_REMINDER, NotificationItem.Kind.EXAM_CONFLICT -> JsonObject(mapOf("exam_id" to JsonPrimitive(examId)))
+        NotificationItem.Kind.EXAM_SLOT_OPEN -> {
+            val begin = scheduledFor.plusSeconds(60 * 60)
+            JsonObject(
+                mapOf(
+                    "exam_id" to JsonPrimitive(examId), "window_begin" to JsonPrimitive(iso(begin)),
+                    "window_end" to JsonPrimitive(iso(begin.plusSeconds(15 * 60))),
+                ),
+            )
+        }
     }
 
     /** RFC 3339 in UTC without fractions, as the server writes dates into `data`. */

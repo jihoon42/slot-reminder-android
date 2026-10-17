@@ -28,6 +28,10 @@ import kotlinx.serialization.serializer
  * | feeds                        | List<Feed>             | listFeeds (200)                                      |
  * | feed-created                 | FeedCreated            | createFeed (201)                                     |
  * | notifications-page1, -page2, -empty | NotificationPage | listNotifications (200)                            |
+ * | notifications-unknown-kind   | NotificationPage       | listNotifications (200): the exam kinds and one the app does not know |
+ * | logtime, logtime-no-cap, logtime-disabled, logtime-pending | LogtimeMonth | getLogtime (200)                     |
+ * | logtime-bad-month            | — (refused)            | getLogtime (200) with a `month` that is not `YYYY-MM`: does not decode |
+ * | exams, exams-empty, exams-disabled | ExamList         | listExams (200)                                      |
  * | device                       | Device                 | registerDevice (200)                                 |
  * | error-validation             | ApiError               | exchangeLoginCode (400)                              |
  * | error-unauthorized           | ApiError               | exchangeLoginCode, demoLogin (401); any call (401)   |

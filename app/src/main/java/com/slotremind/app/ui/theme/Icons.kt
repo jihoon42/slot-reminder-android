@@ -2,10 +2,12 @@ package com.slotremind.app.ui.theme
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronLeft
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -41,6 +44,9 @@ import com.slotremind.app.model.NotificationItem
  * never a symbol.
  */
 object AppIcons {
+    /** Tab: this month's logtime and the exams (1.1); also the empty home. */
+    val home: ImageVector = Icons.Outlined.Home
+
     /** Tab: the weekly grid. */
     val week: ImageVector = Icons.Outlined.CalendarMonth
 
@@ -64,6 +70,12 @@ object AppIcons {
 
     /** Kinds: a personal event. */
     val event: ImageVector = Icons.Outlined.Event
+
+    /** Kinds: an exam (1.1) — a 42 item, in the accent colour. Also the exam reminder. */
+    val exam: ImageVector = Icons.AutoMirrored.Outlined.Assignment
+
+    /** A slot left open during an exam (1.1): the badge on the exam row and sheet, and that notification. In the conflict colour. */
+    val examOpenSlot: ImageVector = Icons.Outlined.Alarm
 
     /** The conflict badge; a conflict notification. */
     val conflict: ImageVector = Icons.Outlined.Warning
@@ -138,10 +150,11 @@ object AppIcons {
 
     /**
      * The icon of each notification kind (design.md §4.4): reminders take the icon of what they remind of, a
-     * cancelled or new evaluation the calendar with a badge, a conflict the warning, the digest the morning, and an
-     * expired 42 login the same pause as the Week tab's banner.
+     * cancelled or new evaluation the calendar with a badge, a conflict the warning — an exam's too —, the digest
+     * the morning, an expired 42 login the same pause as the Week tab's banner, a slot open during an exam its
+     * badge, and a kind this app does not know (null) the plain bell of the history.
      */
-    fun notification(kind: NotificationItem.Kind): ImageVector = when (kind) {
+    fun notification(kind: NotificationItem.Kind?): ImageVector = when (kind) {
         NotificationItem.Kind.EVALUATION_CREATED -> evaluationCreated
         NotificationItem.Kind.EVALUATION_CANCELLED -> evaluationCancelled
         NotificationItem.Kind.EVALUATION_RESCHEDULED -> evaluationRescheduled
@@ -150,5 +163,9 @@ object AppIcons {
         NotificationItem.Kind.CONFLICT -> conflict
         NotificationItem.Kind.DAILY_DIGEST -> dailyDigest
         NotificationItem.Kind.INTRA_TOKEN_INVALID -> paused
+        NotificationItem.Kind.EXAM_REMINDER -> exam
+        NotificationItem.Kind.EXAM_CONFLICT -> conflict
+        NotificationItem.Kind.EXAM_SLOT_OPEN -> examOpenSlot
+        null -> history
     }
 }
