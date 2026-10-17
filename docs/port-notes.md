@@ -223,7 +223,25 @@ Swift는 `HomeText.daysLeftNote`·`LogtimeSummary.isEveryBaselineReached`·`Home
 
 Android에서 다르게 된 것: 없음(위의 "해당 없음"은 플랫폼 차이).
 
-## iOS에 되돌릴 후보 — `app-android.md` §12-13 (3단계 2026-10-11, 4c에서 5·6 추가, 4d에서 7 추가, polish-1.1 이식에서 8 추가)
+## 소형 위젯 — `widget-small` (2026-10-18), 명세 §4.1에 없던 것
+
+Swift는 iOS `main`(3e17227, 위젯 PR 머지 뒤)의 `SlotRemind/Widget/`(`WidgetSnapshot`·`WidgetTimeline`·`WidgetText`·`WidgetSnapshotStore`), `Services/AgendaWidgetSnapshot.swift`, `Model/AppLink.swift`, `App/PushCoordinator.swift`·`RootView.swift`, `SlotRemindWidget/`(`SlotRemindWidget`·`SlotRemindWidgetView`·`WidgetSamples`·`Localizable.xcstrings`)와 테스트 넷(`WidgetSnapshotTests`·`WidgetTimelineTests`·`WidgetTextTests`·`WidgetSnapshotStoreTests`, 더해 `AppLinkTests`)에서 읽었다. 명세 §4.1이 자세해서 코드에만 있던 것은 적다. 정확한 규칙은 `model/WidgetSnapshot.kt`·`model/AppLink.kt`·`features/widget/`·`services/WidgetSnapshotStore.kt`·`services/PushCoordinator.kt`와 같은 이름의 테스트에 있다(iOS 테스트와 1:1, 아래 "옮기지 않은 것" 빼고).
+
+1. 스냅샷의 정렬 동점 규칙: 평가는 `beginAt` 뒤 `id`, 창은 `beginAt` 뒤 `endAt`(`AgendaWidgetSnapshot.swift`); 상한 20개는 정렬 뒤에 자른다. 창은 `endAt > now && beginAt < now + 48h`를 **통째로**(자르는 것은 그리는 쪽).
+2. JSON 모양(`WidgetSnapshotStore`의 `JSONEncoder`): 키는 Swift 속성명(`refreshedAt`, `evaluations[].id/projectName/role/beginAt/endAt/hasConflict`, `slotWindows[].beginAt/endAt`), 시각은 `secondsSince1970`의 Double(정수면 소수점 없이, 아니면 소수), nil `projectName`은 키 없음, `role`은 `corrector`/`corrected`. Android가 같은 모양을 쓰고 `WidgetSnapshotTest.theFileIsTheIosShapeAndReadsBackExactly`가 글자 그대로 고정한다. 두 앱이 공유하는 픽스처는 아직 없다(되돌릴 후보 9).
+3. 상태 규칙의 우선순위: 끝나지 않은 첫 평가가 있으면 창은 보지 않는다; `isUnderWay = beginAt ≤ t`; 진행 중이면 날짜 형식보다 "Now"가 먼저(`SlotRemindWidgetView.subtitle`). `openSlots.next`는 `remaining` 뒤 가장 이른 `beginAt`(동점이면 먼저 온 것).
+4. `WidgetText`: 7일 경계는 **오늘 자정 + 7일 미만**(`isWithinWeek`) — 6일 뒤 화요일은 "Tue", 7일 뒤 수요일은 "Oct 14". 창 범위는 `EEEjmm` 구간 포맷("Thu, 2:00 – 4:00 PM"); 평가 시각은 `EEEjmm`/`MMMdjmm`(새 스켈레톤 `Skeletons.MONTH_DAY_TIME`), 날짜 줄 `EEE`/`MMMd`, 시각 줄 `jmm`.
+5. 뷰의 문장과 스타일(`SlotRemindWidgetView`): 머리 = 심볼 + 라벨 `caption` secondary(심볼은 평가·창이면 Accent, 로그인 필요면 secondary), 제목 `headline` 2줄(프로젝트명은 `verbatim`, 없으면 "Evaluation"), 부제 `caption` secondary 2줄, 간격 4; 한 접근성 요소로 합친다(`accessibilityElement(children: .combine)`), 충돌 배지의 VoiceOver 라벨 "Conflict". 역할 약어는 격자의 "Eval"/"Def".
+6. `AppLink.route(for:)`: 스킴·호스트는 대소문자 무시; `day`가 `YYYY-MM-DD`가 아니면(`2026-10-8`, 빈 값, `tomorrow`) `.week`; 다른 호스트(`auth`·`evaluation`)·다른 스킴·호스트 없음은 nil; 스킴은 `LoginLink.scheme`과 같다(테스트가 본다). `WidgetLink.url(for:)`의 날짜는 **기기 시간대**의 날짜(Seoul 목 01:00 = Paris 수).
+7. `WidgetSnapshotStore`: 디스크의 이전 것(또는 이 프로세스가 마지막으로 쓴 것)보다 이른 `refreshedAt`는 버린다(순서가 뒤바뀐 새로고침); `clear()`는 파일이 있을 때만 reload; 읽을 수 없는 파일은 nil이고 다음 쓰기가 덮는다; 파일 이름 `snapshot-v{formatVersion}.json`, 폴더 `widget/`.
+8. `WidgetSamples`: 평가 "Philosophers" 평가자 2시간 뒤 정시·30분, 진행 중 "minishell" 피평가(10분 전 시작, 충돌), 8일 뒤 09:30 "ft_transcendence" 피평가, 창 둘(3시간 뒤 2시간짜리), 창 없음, 로그인 필요 — `src/debug`의 `WidgetSamples`로 옮겨 `WidgetRenderTest`가 그린다.
+9. `PushCoordinator.open(route)`: `pendingRoute = route`, 목적지가 주간이면 `weekTabRequests += 1`; `takePendingRoute(for:)`는 목적지가 맞을 때만 비운다. `RootView.onOpenURL`은 `AppLink.route`가 nil일 때만 로그인 콜백으로 넘긴다 — Android `MainActivity.takeLink`가 같은 순서.
+
+Android에서 다르게 된 것: `app-android.md` §12-21(타임라인 없음·30분, 쓸 때마다 갱신, 날짜 형식은 항상 두 줄, 배지 자리, 라벨 두 줄, 미리보기 문자열, 토큰 XML, 앱 그룹 없음, `AppLink`의 자리, `IconXmlAndPng`, 실행 인텐트는 한 번만).
+
+옮기지 않은 것: `WidgetTimeline.entries`·`transitions`·`fillInterval`·`horizon`과 그 테스트 셋(타임라인 없음), `WidgetSnapshot.hasSameContent`와 `sameContent` 테스트(쓸 때마다 갱신), `WidgetSnapshotStoreTests.appGroup`(앱 그룹 없음 — `inFilesDir` 케이스로 대신), `WidgetTextTests`의 ko/fr 포맷은 `FormattersIcuTest`로(에뮬레이터: "(목) 오후 2:00"·"10월 14일 오전 9:30"·"목 오후 3:00~5:00"·"jeu., 14:00 – 16:00").
+
+## iOS에 되돌릴 후보 — `app-android.md` §12-13 (3단계 2026-10-11, 4c에서 5·6 추가, 4d에서 7 추가, polish-1.1 이식에서 8 추가, 소형 위젯에서 9·10 추가)
 
 각각 작은 iOS PR 하나.
 
@@ -238,6 +256,10 @@ Android에서 다르게 된 것: 없음(위의 "해당 없음"은 플랫폼 차�
 7. (4d, 2026-10-17) `SettingsView`의 "Switch time zone"이 명세 §4의 "배너와 같은 확인 창" 없이 바로 `TimeZoneSwitch.perform`을 부른다. Android는 명세대로 `TimeZoneSwitchDialog`를 거친다 — iOS에 확인 창을 넣거나 명세를 "설정에서는 바로"로 고친다.
 
 8. (polish-1.1 이식, 2026-10-17) 두 앱의 가짜 서버가 데모 계정에 `campus_id: 78`을 준다(iOS `SampleAgenda.swift`의 `user`, Android `SampleAgenda.user`). 서버 054ef9f 뒤의 실제 `/me`는 데모에 `campus_id`가 없으므로 스모크·스크린샷의 설정 계정 절이 실제와 다르다(캠퍼스 행이 보인다) — 두 가짜 서버에서 같이 빼는 작은 PR 하나씩.
+
+9. (widget-small, 2026-10-18) 위젯 스냅샷의 **공유 픽스처가 없다**: 두 앱이 같은 `widget/snapshot-v1.json` 모양을 쓰는데 Android는 손으로 쓴 JSON(`WidgetSnapshotTest`)으로 고정한다. iOS `WidgetSnapshotStoreTests`가 한 번 쓴 파일을 `SlotRemindTests/Fixtures/widget-snapshot.json`으로 두면 `sync-fixtures.sh`로 받아 두 앱이 같은 파일을 디코드할 수 있다.
+
+10. (widget-small, 2026-10-18) 두 카탈로그에 다 있는 키 일곱("Eval"·"Def"·"Now"·"Conflict"·"Evaluation"·"Sign in"·"%@ · %@")은 지금 번역이 같지만 지키는 테스트가 iOS에 없다 — Android의 `sync-strings.py`는 다르면 멈춘다. iOS에 두 카탈로그의 공통 키 번역이 같은지 보는 테스트 하나.
 
 뺀 것(2026-10-11): `SettingsStore.flush()`가 진행 중인 저장을 취소해 답을 잃는다는 항목 — iOS의 `save()`는 PUT을 비구조 `Task`로 돌려 `scheduledSave`의 `cancel()`이 닿지 않는다. Android가 취소하지 않는 이유는 Kotlin의 구조적 동시성 때문이고 `app-android.md` §6에 Android 메모로만 남겼다.
 
@@ -269,4 +291,8 @@ Android에서 다르게 된 것: 없음(위의 "해당 없음"은 플랫폼 차�
 | 20 | `app-ios.md` §8 또는 카탈로그 | Android 전용 문자열 셋(`open_in_browser`·`add_the_feed_url_in_your_calendar_app`·`notification_language_footer`)과 "iPhone"·"App Store"를 말하는 공유 문자열 넷 | 4d "다르게 된 것" 일곱째 |
 | 21 | `design.md` §10 | 설정 길이(360dp) / `IssueLine`의 아이콘 / 피드 URL 세 줄 / 이력 행의 시각 위치 / 리마인더 요약이 제목을 미는 것 | 4d 디자인 |
 | 22 | `app-ios.md` §9 또는 `SampleAgenda.swift` | 가짜 서버 데모 계정의 `campus_id` 제거(서버 054ef9f 뒤; Android와 같이) | polish-1.1 이식 4, 되돌릴 후보 8 |
+| 23 | `app-ios.md` §4.1 | 스냅샷의 정렬 동점 규칙과 JSON 모양(키·Double 초·nil 키 생략), 상태 규칙의 우선순위, 7일 경계의 정의(오늘 자정 + 7일 미만), `AppLink`의 대소문자·잘못된 날짜 규칙, 스토어의 묵은 쓰기 규칙 | 소형 위젯 1~4·6·7 |
+| 24 | `app-ios.md` §4.1 또는 `design.md` §4.2 | 위젯 뷰의 문장·스타일 표(심볼 색, 줄 수, 접근성 결합, 역할 약어) | 소형 위젯 5 |
+| 25 | `app-ios.md` §9 | `WidgetSamples`의 여섯 상태를 두 앱의 미리보기·렌더 테스트가 같이 쓴다는 것 | 소형 위젯 8 |
+| 26 | `app-ios.md` §12-16 | Android의 한계가 다르다는 한 줄: 타임라인이 없어 전환 뒤 최대 30분 묵는다(앱의 갱신 시점은 같다) | `app-android.md` §12-21 |
 
