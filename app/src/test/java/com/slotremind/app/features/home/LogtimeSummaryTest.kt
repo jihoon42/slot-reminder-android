@@ -7,6 +7,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,12 +91,40 @@ class LogtimeSummaryTest {
         assertEquals(listOf(true, false), summary.baselines.map { it.isReached })
         assertEquals(80, summary.nextBaseline?.hours)
         assertEquals(32 * 3600, summary.nextBaseline?.remainingSeconds)
+        assertFalse(summary.isEveryBaselineReached)
         val none = LogtimeSummary.make(month(listOf(1 to 12.0), baselines = emptyList()), now)
         assertTrue(none.baselines.isEmpty())
         assertNull(none.nextBaseline)
         assertNull(none.secondsPerDayNeeded)
+        assertFalse("no marks: nothing is reached either", none.isEveryBaselineReached)
         val all = LogtimeSummary.make(month(listOf(1 to 12.0, 2 to 12.0, 3 to 12.0, 5 to 12.0, 6 to 12.0, 7 to 12.0, 8 to 12.0)), now)
         assertNull("84 hours: both marks reached", all.nextBaseline)
+        assertTrue(all.isEveryBaselineReached)
+        assertEquals(25, all.daysLeft)
+    }
+
+    @Test
+    fun theFooterLineAPaceWhileAMarkIsAheadTheDaysLeftOnceEveryMarkIsReachedNothingWithoutMarksOrDays() {
+        // What the logtime footer says after the cap sentence (docs/app-ios.md §4 "Home", polish-1.1): the pace while
+        // a mark is ahead and days are left; the days left alone once every mark is reached and the month is not
+        // over in its zone; nothing otherwise. Decided by the month's zone and the moment alone.
+        data class Case(val name: String, val days: Int, val baselines: List<Int>, val now: Long, val pace: Int?, val daysLeftNote: Int?)
+        val cases = listOf(
+            // 24 h counted, 16 h to 40 over 25 days.
+            Case("a mark ahead on the 7th", 2, listOf(40, 80), 1_791_342_000, 2304, null),
+            Case("every mark reached on the 7th", 7, listOf(40, 80), 1_791_342_000, null, 25),
+            Case("every mark reached on the last day", 7, listOf(40, 80), 1_793_457_000, null, 1),
+            Case("every mark reached, the month over in Seoul", 7, listOf(40, 80), 1_793_460_600, null, null),
+            Case("a mark ahead, the month over in Seoul", 1, listOf(40, 80), 1_793_460_600, null, null),
+            Case("no marks", 7, emptyList(), 1_791_342_000, null, null),
+        )
+        for (case in cases) {
+            val summary = LogtimeSummary.make(month((1..case.days).map { it to 12.0 }, baselines = case.baselines), Instant.ofEpochSecond(case.now))
+            val pace = summary.nextBaseline?.let { summary.secondsPerDayNeeded }
+            assertEquals(case.name, case.pace, pace)
+            val note = if (summary.isEveryBaselineReached && summary.daysLeft > 0) summary.daysLeft else null
+            assertEquals(case.name, case.daysLeftNote, note)
+        }
     }
 
     @Test

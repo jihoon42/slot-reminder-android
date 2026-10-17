@@ -73,6 +73,10 @@ object HomeText {
     fun paceNote(daysLeft: Int, secondsPerDay: Int, baselineHours: Int, strings: Strings, formatters: Formatters): String =
         strings.plural(R.plurals.days_left_a_day_reaches, daysLeft, daysLeft, time(secondsPerDay, formatters), hours(baselineHours, formatters))
 
+    /** "15 days left this month.": with every mark reached, what the pace line said of the month. */
+    fun daysLeftNote(daysLeft: Int, strings: Strings): String =
+        strings.plural(R.plurals.days_left_this_month, daysLeft, daysLeft)
+
     /**
      * "Fri, Oct 17, 10:00 AM – 1:00 PM · Cluster 3 · in 2 days": an exam row's second line — the same shape as an
      * Upcoming row's; without a place when the intra gives none, "Now" once the exam has begun.

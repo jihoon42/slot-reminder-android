@@ -22,8 +22,9 @@ import java.time.ZoneId
 /**
  * The Home tab in the states of docs/design.md §6, each light and dark: loaded with both sections, loading, failed, a
  * reload that failed over a loaded list, both mirrors off, the logtime with a day over the cap, a baseline reached,
- * a campus without marks or cap, not read yet; the exams empty, with a conflict and an open slot, not read yet; the
- * daily totals; the exam sheet. "Now" is the Week previews' fixed moment. Debug only, like `SampleAgenda`.
+ * every baseline reached (the footer says the days left), a campus without marks or cap, not read yet; the exams
+ * empty, with a conflict and an open slot, not read yet; the daily totals; the exam sheet. "Now" is the Week
+ * previews' fixed moment. Debug only, like `SampleAgenda`.
  */
 private class HomeSample(val zone: ZoneId) {
     val now: Instant = SampleAgenda.previewNow(zone)
@@ -32,8 +33,14 @@ private class HomeSample(val zone: ZoneId) {
     /** The sample month, read twenty-five minutes ago: one day over the cap, the first mark ahead. */
     val logtime: LogtimeMonth = SampleLogtime.month(null, now, now.minusSeconds(1500), zone)
 
-    /** Eighty-two hours counted: the first mark reached, the second close. */
-    val reached: LogtimeMonth = (1..20).map { day -> LogtimeDay(logtime.month.atDay(day), 4 * 3600 + 600, 4 * 3600 + 600) }.let { days ->
+    /** Seventy-six hours counted: the first mark reached, the second close. */
+    val reached: LogtimeMonth = flat(3 * 3600 + 50 * 60)
+
+    /** Eighty-three hours counted: every mark reached, so the footer says the days left in the month instead of a pace. */
+    val everyBaselineReached: LogtimeMonth = flat(4 * 3600 + 600)
+
+    /** The sample month with `seconds` counted on each of its first twenty days, read now. */
+    private fun flat(seconds: Int): LogtimeMonth = (1..20).map { day -> LogtimeDay(logtime.month.atDay(day), seconds, seconds) }.let { days ->
         logtime.copy(asOf = now, days = days, totalSeconds = days.sumOf { it.seconds }, countedSeconds = days.sumOf { it.countedSeconds })
     }
 
@@ -60,7 +67,8 @@ private class HomeSample(val zone: ZoneId) {
 }
 
 private enum class HomeExample {
-    LOADED, LOADING, COULD_NOT_LOAD, RELOAD_FAILED, BOTH_OFF, BASELINE_REACHED, CAMPUS_WITHOUT_MARKS, NOT_READ_YET
+    LOADED, LOADING, COULD_NOT_LOAD, RELOAD_FAILED, BOTH_OFF, BASELINE_REACHED, EVERY_BASELINE_REACHED, CAMPUS_WITHOUT_MARKS,
+    NOT_READ_YET,
 }
 
 @Composable
@@ -75,6 +83,7 @@ private fun HomePreview(example: HomeExample) {
                 HomeExample.RELOAD_FAILED -> Triple(sample.logtime, sample.exams, LoadState.Failed(ApiFailure.Network))
                 HomeExample.BOTH_OFF -> Triple(sample.disabled, sample.examsDisabled, LoadState.Loaded)
                 HomeExample.BASELINE_REACHED -> Triple(sample.reached, sample.noExams, LoadState.Loaded)
+                HomeExample.EVERY_BASELINE_REACHED -> Triple(sample.everyBaselineReached, sample.noExams, LoadState.Loaded)
                 HomeExample.CAMPUS_WITHOUT_MARKS -> Triple(sample.plainCampus, sample.examsNotRead, LoadState.Loaded)
                 HomeExample.NOT_READ_YET -> Triple(sample.notRead, sample.examsNotRead, LoadState.Loaded)
             }
@@ -112,6 +121,11 @@ private fun HomeBothOffPreview() = HomePreview(HomeExample.BOTH_OFF)
 @Preview(name = "baseline reached · dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun HomeBaselineReachedPreview() = HomePreview(HomeExample.BASELINE_REACHED)
+
+@Preview(name = "every baseline reached")
+@Preview(name = "every baseline reached · dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun HomeEveryBaselineReachedPreview() = HomePreview(HomeExample.EVERY_BASELINE_REACHED)
 
 @Preview(name = "campus without marks")
 @Preview(name = "campus without marks · dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
