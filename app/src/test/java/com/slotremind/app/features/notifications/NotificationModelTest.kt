@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.slotremind.app.Fixtures
+import com.slotremind.app.model.Agenda
 import com.slotremind.app.model.ApiFailure
 import com.slotremind.app.model.NotificationItem
 import com.slotremind.app.model.NotificationPage
@@ -22,6 +23,7 @@ import com.slotremind.app.support.EnUsLocale
 import com.slotremind.app.support.JvmFormatters
 import com.slotremind.app.support.XmlStrings
 import com.slotremind.app.support.Zones
+import com.slotremind.app.support.october
 import com.slotremind.app.ui.theme.AppIcons
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
@@ -194,6 +196,45 @@ class NotificationModelTest {
         assertEquals(listOf(900L), sections[1].items.map { it.id })
         assertTrue(sections[0].day > sections[1].day)
         assertTrue(NotificationSections.make(emptyList(), Zones.seoul).isEmpty())
+    }
+
+    @Test
+    fun aDayIsHeadedTodayYesterdayTomorrowOrByItsWeekdayAndDate() {
+        val now = october(7, 12) // Wednesday noon KST
+        val cases = listOf(
+            october(7) to "Today",
+            october(6) to "Yesterday",
+            october(8) to "Tomorrow",
+            october(5) to "Monday, Oct 5",
+            october(14) to "Wednesday, Oct 14",
+        )
+        for ((day, expected) in cases) {
+            assertEquals("$day", expected, NotificationText.dayHeader(day, now, Zones.seoul, strings, formatters))
+        }
+    }
+
+    @Test
+    fun theRowsAboutAnEvaluationOrAnExamOpenAndASlotReminderOnlyWhileItsWindowIsOnHandWithSomethingLeft() {
+        fun row(id: Long, kind: String, data: JsonObject?) = NotificationItem(
+            id = id, kindName = kind, title = "t", body = "b", data = data, status = NotificationItem.Status.SENT,
+            scheduledFor = Instant.EPOCH, sentAt = null, createdAt = Instant.EPOCH,
+        )
+        val agenda = Fixtures.decode<Agenda>("agenda").items // holds a slot window 11:30–12:30 KST on Oct 7
+        val rows = listOf(
+            row(1, "eval_reminder", buildJsonObject { put("evaluation_id", 7201) }),
+            row(2, "exam_reminder", buildJsonObject { put("exam_id", 7301) }),
+            // Planned for 11:00–12:00 KST: it overlaps the agenda's window, which is the one to open.
+            row(3, "slot_reminder", buildJsonObject { put("window_begin", "2026-10-07T02:00:00Z"); put("window_end", "2026-10-07T03:00:00Z") }),
+            // A window the agenda does not have: booked or closed since.
+            row(4, "slot_reminder", buildJsonObject { put("window_begin", "2026-10-09T02:00:00Z") }),
+            row(5, "daily_digest", buildJsonObject { put("date", "2026-10-07") }),
+            row(6, "intra_token_invalid", buildJsonObject { put("action", "login") }),
+            row(7, "weekly_report", buildJsonObject { put("week", "2026-10-05") }),
+            row(8, "conflict", null),
+        )
+        assertEquals(setOf(1L, 2L, 3L), NotificationSections.openable(rows, agenda, october(7, 10), Zones.seoul))
+        assertEquals("the window is over: a plain row", setOf(1L, 2L), NotificationSections.openable(rows, agenda, october(7, 13), Zones.seoul))
+        assertEquals("nothing on hand: the evaluation and the exam still open", setOf(1L, 2L), NotificationSections.openable(rows, emptyList(), october(7, 10), Zones.seoul))
     }
 
     @Test

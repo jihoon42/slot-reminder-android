@@ -147,10 +147,11 @@ fun EditorScaffold(
 /**
  * A full-screen dialog is a window of its own: it does not dim what it covers entirely, and its status and
  * navigation bar icons follow the theme as the activity's do — a dialog's default is light icons, which a light
- * surface drawn under the bars would hide. Nothing to do outside a dialog (a preview).
+ * surface drawn under the bars would hide. Nothing to do outside a dialog (a preview). Every full-screen dialog
+ * destination calls it: the editors through [EditorScaffold], the feed sheet on its own.
  */
 @Composable
-private fun DialogWindowAppearance() {
+fun DialogWindowAppearance() {
     val view = LocalView.current
     val window = (view.parent as? DialogWindowProvider)?.window ?: return
     val isDark = SlotRemindTheme.tokens.isDark

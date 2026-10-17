@@ -7,4 +7,10 @@
     <string name="back">Back</string>
     <!-- Quarter-hour picker: the label of the menu that picks the hour (iOS uses the system's time picker). -->
     <string name="hour">Hour</string>
+    <!-- Feed URL screen: opens the https URL with the browser (iOS hands a webcal link to the Calendar app). -->
+    <string name="open_in_browser">Open in browser</string>
+    <!-- Feed URL screen: how to subscribe on Android, where no app takes a webcal link (docs/app-android.md §3.2). -->
+    <string name="add_the_feed_url_in_your_calendar_app">To subscribe, copy the URL and add it in your calendar app as a calendar from a URL — in Google Calendar on the web: Settings › Add calendar › From URL.</string>
+    <!-- Settings footer under the notification language row (the shared string says "iPhone"). -->
+    <string name="notification_language_footer">Notifications, the daily summary and calendar feeds are written in this language. It follows your phone\'s language when the server has it (Korean, English, French, Portuguese).</string>
 </resources>

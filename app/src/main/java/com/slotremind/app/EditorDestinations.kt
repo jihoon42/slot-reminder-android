@@ -9,6 +9,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.dialog
 import androidx.navigation.toRoute
 import com.slotremind.app.features.events.EventEditor
+import com.slotremind.app.features.feeds.FeedCreateSheet
 import com.slotremind.app.features.timetable.TimetableItemEditor
 import com.slotremind.app.features.timetable.TimetableSetEditor
 import com.slotremind.app.model.AgendaItem
@@ -21,9 +22,11 @@ import java.time.Instant
 import kotlinx.serialization.Serializable
 
 /*
- * The destinations under and over the tabs (docs/app-android.md §2): the daily totals under the Home tab, a
- * timetable's screen under the Timetable tab, and the editors, each a full-screen dialog over whatever is showing. What an editor is opened on travels in its
- * route, so a process death brings the editor back on the same thing.
+ * The destinations under and over the tabs (docs/app-android.md §2): the daily totals under the Home tab, the
+ * notification history under the Week tab, a timetable's screen under the Timetable tab, the reminder picker and
+ * the feed screens under the Settings tab, and the editors and the feed sheet, each a full-screen dialog over
+ * whatever is showing. What an editor is opened on travels in its route, so a process death brings the editor back
+ * on the same thing.
  */
 
 /** The Home tab (1.1): where the tab starts. */
@@ -33,6 +36,34 @@ data object HomeRoute
 /** The month's logtime day by day, under the Home tab. */
 @Serializable
 data object LogtimeDaysRoute
+
+/** The Week tab's grid: where the tab starts. */
+@Serializable
+data object WeekRoute
+
+/** The notification history (4d), under the Week tab: the toolbar's bell. */
+@Serializable
+data object NotificationHistoryRoute
+
+/** The Settings tab's list: where the tab starts. */
+@Serializable
+data object SettingsRoute
+
+/** The leads of one reminder (4d), under the Settings tab; `kind` is a `LeadsKind` name. */
+@Serializable
+data class LeadsPickerRoute(val kind: String)
+
+/** The calendar feeds (4d), under the Settings tab. */
+@Serializable
+data object FeedsRoute
+
+/** One feed's screen (4d), under the list. */
+@Serializable
+data class FeedDetailRoute(val feedId: Long)
+
+/** The sheet that makes a feed and shows its URL once (4d): a full-screen dialog over the feeds. */
+@Serializable
+data object FeedCreateRoute
 
 /** The Timetable tab's list of sets: where the tab starts. */
 @Serializable
@@ -133,8 +164,11 @@ class NavEditors(private val navController: NavController) : Editors {
 private fun NavController.close(entry: NavBackStackEntry): Boolean =
     currentBackStackEntry?.id == entry.id && popBackStack()
 
-/** The editors, as full-screen dialog destinations beside the tabs. */
+/** The editors and the feed sheet, as full-screen dialog destinations beside the tabs. */
 fun NavGraphBuilder.editorDestinations(navController: NavController, editors: NavEditors) {
+    dialog<FeedCreateRoute>(dialogProperties = FullScreenDialogProperties) { entry ->
+        FeedCreateSheet(onClose = { navController.close(entry) })
+    }
     dialog<TimetableEditorRoute>(dialogProperties = FullScreenDialogProperties) { entry ->
         val route = entry.toRoute<TimetableEditorRoute>()
         TimetableSetEditor(
